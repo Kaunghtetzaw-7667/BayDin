@@ -1,0 +1,833 @@
+import { asciiDigits, local, weekdays, parseBirthdate } from '/lib/astrology.js';
+import { getProfile, getSpread, topics, generalTopic } from '/lib/reading.js';
+import { focusNames, validFocus } from '/lib/details.js';
+import { deck, getCard, getOrientations, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
+import { mergeFacts, differences, mentorTakeaway, shortText } from '/lib/product.js';
+import { createEntry, updateSnapshot, addCheckIn, readEntry, listEntries, writeEntry, validStopDate } from '/lib/history.js';
+
+const copy = {
+  intakePrivacy:['Your intake and messages are sent to the configured AI provider. Leave out details you prefer to keep private.','ဖြည့်ထားတဲ့ အချက်အလက်နဲ့ ဆွေးနွေးစာတွေကို ချိတ်ဆက်ထားတဲ့ AI ဝန်ဆောင်မှုဆီ ပို့ပါတယ်။ သီးသန့်ထားချင်တဲ့ အချက်တွေ ချန်ထားနိုင်ပါတယ်။'],
+  intakeNote:['What’s on your mind?','လောလောဆယ် စိတ်ထဲမှာ ဘာရှိနေလဲ။'],
+  noteHint:['A sentence or two about the situation is enough.','လက်ရှိ အခြေအနေကို စာကြောင်းတစ်ကြောင်း၊ နှစ်ကြောင်းလောက် ရေးနိုင်ပါတယ်။'],
+  optionalDraw:['Three-card Tarot draw','တားရော့ကတ် သုံးချပ် ရွေးရန်'],
+  clearDraw:['Clear cards','ရွေးထားတာ ဖျက်ရန်'],
+  editIntake:['Edit intake','ဖြည့်ထားတာ ပြင်ရန်'],
+  editMessage:['Edit message','စာပြင်ရန်'],
+  connecting:['Connecting to the live mentor…','တိုက်ရိုက် ဆွေးနွေးခန်းကို ချိတ်ဆက်နေပါတယ်…'],
+  keyRequired:['API Key Required for Live Consultation','တိုက်ရိုက် ဆွေးနွေးရန် API Key လိုအပ်ပါတယ်'],
+  keyHelp:['Set GEMINI_API_KEY in the server’s .env file and restart Astro Mirror.','ဆာဗာရဲ့ .env ဖိုင်ထဲမှာ GEMINI_API_KEY ထည့်ပြီး Astro Mirror ကို ပြန်ဖွင့်ပါ။'],
+  retry:['Retry connection','ပြန်ချိတ်ဆက်ရန်'],
+  keyRejected:['The AI provider rejected the API key. Check the server’s key and restart.','AI ဝန်ဆောင်မှုက API Key ကို လက်မခံပါ။ ဆာဗာမှာ Key ကို စစ်ပြီး ပြန်ဖွင့်ပါ။'],
+  modelUnavailable:['The Gemini model is unavailable. Check the server’s GEMINI_MODEL setting and restart.','သတ်မှတ်ထားတဲ့ Gemini မော်ဒယ်ကို သုံးလို့မရပါ။ ဆာဗာရဲ့ GEMINI_MODEL ကို စစ်ပြီး ပြန်ဖွင့်ပါ။'],
+  responseBlocked:['Gemini could not return a reply to this message. You can edit the message and send it again.','Gemini က ဒီစာကို အကြောင်းမပြန်နိုင်ပါ။ စာကို ပြင်ပြီး ပြန်ပို့နိုင်ပါတယ်။'],
+  rateLimited:['The AI provider reached its usage limit. Check your account limits or try again later.','AI ဝန်ဆောင်မှု အသုံးပြုနိုင်တဲ့ ပမာဏ ပြည့်နေပါတယ်။ အကောင့်က ကန့်သတ်ချက်ကို စစ်ပါ၊ နောက်မှ ပြန်စမ်းနိုင်ပါတယ်။'],
+  liveFailed:['The live reply could not be completed. Retry to request it again.','တိုက်ရိုက် အကြောင်းပြန်စာ မပြီးဆုံးပါ။ ထပ်တောင်းဖို့ ပြန်ချိတ်ဆက်နိုင်ပါတယ်။'],
+  consultTitle:['Consultation','ဆွေးနွေးတိုင်ပင်ရန်'],
+  enterChat:['Start consultation','ဆွေးနွေးတိုင်ပင်ရန်'],
+  consultIntro:['Share your birth date and, if you wish, what’s on your mind before we start.','မွေးသက္ကရာဇ် ဖြည့်ပါ။ ဆွေးနွေးချင်တဲ့ အကြောင်းအရာရှိရင် ကြိုရေးထားလို့ရပါတယ်။'],
+  systemGate:['Tell the mentor what is going on before choosing a reading.','ဖတ်ချက်မရွေးခင် ကိုယ့်အခြေအနေကို အရင်ပြောပြပါ။'],
+  systemReady:['Choose the reading you want to discuss.','ဆွေးနွေးချင်တဲ့ ဖတ်ချက်ကို ကိုယ်တိုင်ရွေးပါ။'],
+  roomLabel:['Mentor consultation','လမ်းညွှန်နှင့် ဆွေးနွေးခန်း'],
+  roomPrivacy:['Chat stays on this page. If live AI is enabled, the conversation is sent to your configured provider.','ဆွေးနွေးချက်ကို ဒီစာမျက်နှာမှာပဲ ထားပါတယ်။ AI ချိတ်ထားရင် ဆွေးနွေးချက်ကို ချိတ်ထားတဲ့ ဝန်ဆောင်မှုဆီ ပို့ပါတယ်။'],
+  bottom:['Bottom Line','အဓိကအချက်'],
+  reality:['Reality Check','လက်တွေ့ ပြန်သုံးသပ်ရန်'],
+  yourWords:['From what you shared','သင်ပြောပြထားတာထဲမှ'],
+  strengths:['Strengths','အားသာချက်'],
+  traps:['Traps','သတိထားရန်'],
+  action:['Next Action','နောက်တစ်လှမ်း'],
+  fullBreakdown:['Full breakdown','ဖတ်ချက် အသေးစိတ်'],
+  drawForGrand:['Choose three cards for Grand Synthesis','ပေါင်းစည်းချက်အတွက် ကတ်သုံးချပ် ရွေးပါ'],
+  drawForTarot:['Choose three cards for your Tarot reading','တားရော့ဖတ်ချက်အတွက် ကတ်သုံးချပ် ရွေးပါ'],
+  closePicker:['Close picker','ကတ်ရွေးတာ ပိတ်ရန်'],
+  newConsult:['New consultation','ဆွေးနွေးမှုအသစ်'],
+  readingFailed:['The reading could not be loaded. You can select it again.','ဖတ်ချက်ကို မရသေးပါ။ အဲဒီဖတ်ချက်ကို ပြန်ရွေးနိုင်ပါတယ်။'],
+  savedContext:['Previously saved notes','အရင်က သိမ်းထားတဲ့ မှတ်ချက်များ'],
+  ritual:['ASTROLOGY · TAROT · MENTOR','ဗေဒင် · တားရော့ · လမ်းညွှန်'],
+  headline:['A moment to','ကိုယ့်ကိုယ်ကို'],
+  headlineAccent:['look within.','ပြန်ကြည့်ဖို့ အချိန်။'],
+  intro:['Start with your birth date, draw three cards, and talk through the decision on your mind.','မွေးနေ့ကနေ စပြီး တားရော့ကတ် သုံးချပ် ရွေးပါ။ စိတ်ထဲမှာရှိတဲ့ ဆုံးဖြတ်ချက်ကို အတူ ပြန်ကြည့်ရအောင်။'],
+  stepBirth:['Birth details','မွေးဖွားမှု'],
+  stepCards:['Tarot draw','ကတ်ရွေးရန်'],
+  stepMentor:['Reading & mentor','ဖတ်ချက်နှင့် လမ်းညွှန်'],
+  startTitle:['Start with your birth details','မွေးဖွားမှု အချက်အလက်'],
+  startIntro:['Enter your birth date. Add other details if you wish.','မွေးနေ့ကို ဖြည့်ပါ။ ကျန်တဲ့ အချက်အလက်တွေကို ဖြည့်ချင်ရင် ထည့်နိုင်ပါတယ်။'],
+  birth:['Date of birth','မွေးသက္ကရာဇ်'],
+  birthDetails:['Extra birth details','ထပ်ဖြည့်နိုင်တဲ့ အချက်အလက်များ'],
+  birthTime:['Local time of birth','မွေးရာဒေသစံတော်ချိန်ဖြင့် မွေးချိန်'],
+  birthplace:['Birthplace','မွေးရပ်ဒေသ'],
+  city:['City, country','မြို့၊ နိုင်ငံ'],
+  name:['Full name or nickname','နာမည်အပြည့်အစုံ သို့မဟုတ် အိမ်ခေါ်နာမည်'],
+  nameHint:['Used to address you in the opening message.','အဖွင့်နှုတ်ဆက်စာမှာ သင့်ကို နာမည်နဲ့ ခေါ်ဖို့ သုံးပါတယ်။'],
+  nameReflection:['If this name carries a family meaning or a quality you value, write down what it brings to mind.','ဒီနာမည်မှာ မိသားစုနဲ့ဆိုင်တဲ့ အဓိပ္ပါယ် ဒါမှမဟုတ် ကိုယ်တန်ဖိုးထားတဲ့ အရည်အချင်းတစ်ခု ပါရင် သတိရလာတာကို ချရေးကြည့်ပါ။'],
+  badTime:['Use 24-hour HH:MM format, for example 14:30.','၂၄ နာရီပုံစံ HH:MM နဲ့ ဖြည့်ပါ။ ဥပမာ 14:30။'],
+  badExtras:['Check the optional text fields and remove line breaks.','ထပ်ဖြည့်ထားတဲ့ စာကွက်တွေကို စစ်ပြီး စာကြောင်းခွဲထားတာတွေ ဖယ်ပါ။'],
+  systems:['Reading systems','ဖတ်ချက် အမျိုးအစားများ'],
+  integrated:['Three-part overview','အပိုင်းသုံးပိုင်းဖြင့် အနှစ်ချုပ်'],
+  discuss:['Go to mentor chat','လမ်းညွှန်နဲ့ ဆွေးနွေးရန်'],
+  systemMentor:['Mentor focus','လမ်းညွှန် ဆွေးနွေးမယ့် စနစ်'],
+  discussHint:['Open a system to focus the mentor, or name a system in your message.','စနစ်တစ်ခုကို ရွေးဖွင့်ပါ၊ ဒါမှမဟုတ် ဆွေးနွေးချင်တဲ့ စနစ်နာမည်ကို စာထဲမှာ ထည့်မေးပါ။'],
+  weekday:['Myanmar birth weekday','မြန်မာ မွေးနေ့နံ'],
+  optional:['optional','မဖြည့်လည်းရ'],
+  auto:['Calculate from birth date','မွေးနေ့မှ တွက်ရန်'],
+
+  focus:['What is on your mind?','ဘာအကြောင်း ပြန်စဉ်းစားချင်လဲ။'],
+  chooseTopic:['Choose a topic to continue.','ဆက်သွားဖို့ အကြောင်းအရာတစ်ခု ရွေးပါ။'],
+  browseDeck:['Browse the 78-card deck','တားရော့ကတ် ၇၈ ချပ်ထဲက ရွေးရန်'],
+  hiddenCard:['Card','ကတ်နံပါတ်'],
+  revealedSpread:['Your three cards','သင်ရွေးထားတဲ့ ကတ်သုံးချပ်'],
+  artCredit:['Original Rider–Waite–Smith artwork by Pamela Colman Smith, 1909.','၁၉၀၉ ခုနှစ် Rider–Waite–Smith မူရင်းကတ်ပုံများကို Pamela Colman Smith ရေးဆွဲခဲ့ပါတယ်။'],
+  pickerPosition:['Card position','ကတ်နေရာ'],
+  orientation:['Orientation','ကတ်အနေအထား'],
+  coreMeaning:['Core Meaning','ကတ်ရဲ့ အဓိက အဓိပ္ပါယ်'],
+  grandTalk:['Discuss Grand Synthesis','ပေါင်းစည်းချက်ကို ဆွေးနွေးရန်'],
+  crossConvergence:['Cross-system Convergence','စနစ်တွေကြား ထပ်တူကျနေတဲ့ အချက်များ'],
+  crossTension:['Cross-system Tension','ဆန့်ကျင်/ကွဲလွဲနေတဲ့ အချက်များ'],
+  verdict:['Final Verdict','နောက်ဆုံး သုံးသပ်ချက်'],
+  continue:['Continue to tarot','ကတ်ဆက်ရွေးရန်'],
+  badBirth:['Enter a valid birth date from 1901 through today in DD/MM/YYYY format.','၁၉၀၁ ခုနှစ်မှ ယနေ့အထိ မွေးနေ့ကို DD/MM/YYYY ပုံစံနဲ့ မှန်ကန်စွာ ဖြည့်ပါ။'],
+
+  cardsTitle:['Draw three cards','တားရော့ကတ် သုံးချပ်ရွေးပါ'],
+  cardsIntro:['Enter a number from 1 to 78 for each position. Use each number only once.','နေရာတစ်ခုစီအတွက် ၁ မှ ၇၈ အထိ နံပါတ် တစ်ခုစီထည့်ပါ။ နံပါတ် မထပ်ပါစေနဲ့။'],
+  past:['Past','အတိတ်'], present:['Present','လက်ရှိ'], future:['Future','အနာဂတ်'],
+  back:['Back','နောက်သို့'], draw:['Draw for me','အလိုအလျောက် ရွေးရန်'],
+  reveal:['Reveal my reading','ဖတ်ချက် ကြည့်ရန်'],
+  badCards:['Choose three different whole numbers from 1 to 78.','၁ မှ ၇၈ အထိ မတူတဲ့ ကိန်းပြည့် သုံးခုရွေးပါ။'],
+  reading:['Your reading','သင့်အတွက် ဖတ်ချက်'],
+  western:['Western zodiac','အနောက်တိုင်းရာသီခွင်'],
+  chinese:['Chinese zodiac','တရုတ်ရာသီခွင်'],
+  myanmar:['Myanmar weekday','မြန်မာ မွေးနေ့နံ'],
+  mahaBoteHouse:['MahaBote house','မဟာဘုတ်အိမ်'],
+  myanmarYear:['Myanmar Era year','မြန်မာသက္ကရာဇ်'],
+  weekdayCode:['Weekday code','နေ့နံဂဏန်း'],
+  remainder:['Remainder','အကြွင်း'],
+  houseMethod:['How your house was calculated','မဟာဘုတ်အိမ် တွက်ပုံ'],
+  houseLookup:['Remainder-to-house key','အကြွင်းအလိုက် မဟာဘုတ်အိမ်'],
+  lunarYear:['Lunar year','လပြက္ခဒိန်နှစ်'],
+  split:['Wednesday is split into a morning Mercury period and a later Rahu period. With no period selected, both are shown.','ဗုဒ္ဓဟူးနေ့မှာ နံနက်ပိုင်း ဗုဒ္ဓဟူးဂြိုဟ်နဲ့ နောက်ပိုင်း ရာဟု ခွဲထားပါတယ်။ အချိန်ပိုင်း မရွေးထားတဲ့အတွက် နှစ်ခုစလုံး ဖော်ပြထားပါတယ်။'],
+  green:['Green Light','အားပေးချက်'], headwind:['Headwind','သတိထားစရာ'], guardrail:['Guardrail','ကြိုပြင်ဆင်ချက်'],
+  mentor:['Mentor chat','အတူ ဆွေးနွေးရန်'],
+  history:['Past Readings','ယခင် ဖတ်ချက်များ'],
+  historyEmpty:['Saved readings will appear here.','သိမ်းထားတဲ့ ဖတ်ချက်တွေကို ဒီမှာ တွေ့ရပါမယ်။'],
+  historyPrivacy:['History stays in this browser. It saves your birth date, cards, and short recap. Full chat, name, birth time and birthplace are omitted.','ဖတ်ချက်မှတ်တမ်းကို ဒီဘရောက်ဇာထဲမှာ သိမ်းပါတယ်။ မွေးရက်၊ ရွေးထားတဲ့ ကတ်နဲ့ အနှစ်ချုပ်ကို သိမ်းပြီး ဆွေးနွေးမှုအပြည့်အစုံ၊ နာမည်၊ မွေးချိန်နဲ့ မွေးရပ်ဒေသကို မသိမ်းပါ။'],
+  openReading:['Reopen','ပြန်ဖွင့်ရန်'],
+  savedCards:['Tarot cards','ရွေးထားတဲ့ တားရော့ကတ်များ'],
+  close:['Close','ပိတ်ရန်'],
+  storageError:['This change could not be saved in this browser. If the same reading is open elsewhere, reopen it from Past Readings.','ဒီပြောင်းလဲမှုကို ဘရောက်ဇာထဲမှာ မသိမ်းနိုင်ပါ။ ဒီဖတ်ချက်ကို တခြားတက်ဘ်မှာ ဖွင့်ထားရင် ယခင်ဖတ်ချက်များထဲကနေ ပြန်ဖွင့်ပါ။'],
+  convergence:['Convergence','တူညီတဲ့ အလေးပေးချက်'],
+  tension:['Tension','ကွဲပြားတဲ့ အလေးပေးချက်'],
+  recap:['My Own Words','ကိုယ်ပြောခဲ့တဲ့ အချက်များ'],
+  emptyFacts:['Practical facts you mention in chat will appear here.','ဆွေးနွေးမှုထဲမှာ ကိုယ်ပြောပြတဲ့ လက်တွေ့ အချက်တွေကို ဒီမှာ ဖော်ပြပါမယ်။'],
+  stopDate:['My Stop Date','ကိုယ်သတ်မှတ်ထားတဲ့ ရပ်မယ့်ရက်'],
+  stopHint:['Pick a date to reassess whether to keep waiting or change course.','ဆက်စောင့်မလား၊ လမ်းကြောင်းပြောင်းမလား ပြန်ဆုံးဖြတ်မယ့်ရက်ကို ရွေးပါ။'],
+  savedDate:['Saved.','သိမ်းပြီးပါပြီ။'],
+  noDate:['No date set','ရက် မသတ်မှတ်ရသေးပါ'],
+  takeaway:['Mentor takeaway','လမ်းညွှန်ထံက မှတ်သားချက်'],
+  checkIn:['Check-In Update','အခြေအနေ ပြန်သုံးသပ်ချက်'],
+  checkPrompt:['What has changed since the last saved snapshot?','နောက်ဆုံး သိမ်းထားတဲ့အချိန်နဲ့ ယှဉ်ရင် ဘာပြောင်းလဲသွားလဲ။'],
+  savedFacts:['Previously noted','အရင်က မှတ်ထားတာ'],
+  saveCheck:['Save update','ပြောင်းလဲမှု သိမ်းရန်'],
+  cancel:['Cancel','မလုပ်တော့ပါ'],
+  timeline:['Check-in timeline','အခြေအနေ ပြန်သုံးသပ်ခဲ့တဲ့ မှတ်တမ်း'],
+  then:['Then','အရင်က'],
+  now:['Now','အခု'],
+  newFact:['New detail','အခုမှ ထပ်သိရတဲ့ အချက်'],
+  noFactChange:['The update did not revise a recognized fact. Your note is saved.','သိမ်းထားတဲ့ လက်တွေ့အချက်တွေထဲက ပြင်ထားတာ မတွေ့ပါ။ ခုရေးထားတဲ့ မှတ်ချက်ကို သိမ်းထားပါတယ်။'],
+  copyCard:['Copy summary card','အနှစ်ချုပ် ကူးရန်'],
+  downloadCard:['Download summary card','အနှစ်ချုပ် ဖိုင်ယူရန်'],
+  copied:['Summary card copied.','အနှစ်ချုပ် ကူးယူပြီးပါပြီ။'],
+  copyError:['Clipboard was unavailable. You can download the summary card.','စာကူးယူလို့ မရပါ။ အနှစ်ချုပ်ကို ဖိုင်အဖြစ် ရယူနိုင်ပါတယ်။'],
+  downloaded:['Summary card download started.','အနှစ်ချုပ်ဖိုင် ရယူနေပါတယ်။'],
+  talk:['What decision or worry would you like to think through?','ဘယ်ဆုံးဖြတ်ချက် ဒါမှမဟုတ် ဘယ်စိုးရိမ်မှုကို အတူ ပြန်ကြည့်ချင်လဲ။'],
+  me:['You','သင်'],
+  write:['Write a message…','စာတစ်စောင် ရေးပါ…'],
+  send:['Send','ပို့ရန်'],
+  typing:['Preparing a reply…','အကြောင်းပြန်ဖို့ ပြင်ဆင်နေပါတယ်…'],
+  offline:['The reply could not reach you. Your message is ready to send again.','အကြောင်းပြန်စာ မရောက်ပါ။ သင့်စာကို ပြန်ပို့နိုင်ပါတယ်။'],
+  local:['Local mentor','စက်တွင်း လမ်းညွှန်'],
+  ai:['AI mentor','AI လမ်းညွှန်'],
+  support:['Support','အကူအညီ'],
+  restart:['Start a new reading','ဖတ်ချက် အသစ်စရန်'],
+  privacy:['If live AI is enabled, your messages and calculated reading context may be sent to the AI provider. Keep identifying and financial details out of chat.','AI ချိတ်ထားရင် သင့်စာတွေနဲ့ တွက်ချက်ထားတဲ့ ဖတ်ချက်အချက်အလက်တွေကို AI ဝန်ဆောင်မှုဆီ ပို့နိုင်ပါတယ်။ ကိုယ်ရေးအချက်အလက်နဲ့ ဘဏ်အချက်အလက်တွေ မရေးပါနဲ့။'],
+  notice:['For reflection and entertainment. MahaBote uses the civil birth date. Exact planetary transits require birth time, birthplace and the relevant calendar rules.','ကိုယ့်ကိုယ်ကို ပြန်သုံးသပ်ဖို့နဲ့ ဖျော်ဖြေရေးအတွက် သုံးပါ။ မဟာဘုတ်အိမ်ကို မွေးရက်နဲ့ တွက်ပါတယ်။ ဂြိုဟ်သွားဂြိုဟ်လာ အတိအကျတွက်ဖို့ မွေးချိန်၊ မွေးရပ်ဒေသနဲ့ သက်ဆိုင်ရာ ပြက္ခဒိန်စည်းမျဉ်းတွေ လိုပါတယ်။'],
+};
+
+const app = document.querySelector('#app');
+const historyDialog = document.createElement('dialog');
+historyDialog.className = 'history-drawer';
+historyDialog.setAttribute('aria-labelledby','history-title');
+app.after(historyDialog);
+const positions = ['past','present','future'];
+const state = {
+  lang:'my', birthdate:'', weekday:'', picks:['','',''], birthTime:'', birthplace:'', name:'', extras:false,
+  orientations:[...uprightSpread], pickerSlot:0, deckOpen:false,
+  topic:'general', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false, animateArt:true,
+  profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', opened:false,
+  formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
+  entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
+};
+try { if (localStorage.getItem('astro-mirror-language') === 'en') state.lang = 'en'; } catch {}
+const t = key => local(copy[key], state.lang);
+const tr = pair => local(pair, state.lang);
+const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+function startScreen() {
+  return `<section class="panel">
+    <header class="panel-head"><span class="panel-icon" aria-hidden="true">☉</span><div>
+      <h2 id="step-title" tabindex="-1">${t('startTitle')}</h2>
+    </div></header>
+    <form id="birth-form" novalidate>
+      <div class="fields">
+        <label>${t('birth')}<input id="birthdate" name="birthdate" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" value="${escape(state.birthdate)}" autocomplete="off" aria-required="true"></label>
+      </div>
+      <details class="birth-extras" ${state.extras ? 'open' : ''}>
+        <summary>${t('birthDetails')} <span class="optional">· ${t('optional')}</span></summary>
+        <div class="fields">
+        <label>${t('birthTime')}<input id="birthTime" name="birthTime" inputmode="numeric" maxlength="5" placeholder="HH:MM" value="${escape(state.birthTime)}" autocomplete="off"></label>
+        <label>${t('weekday')}
+          <select id="weekday" name="weekday"><option value="">${t('auto')}</option>${weekdays.map((day, i) => `<option value="${i}" ${state.weekday === String(i) ? 'selected' : ''}>${tr(day[1])}</option>`).join('')}</select>
+        </label>
+        <label>${t('birthplace')}<input id="birthplace" name="birthplace" maxlength="100" placeholder="${t('city')}" value="${escape(state.birthplace)}" autocomplete="off"></label>
+        <label>${t('name')}<input id="name" name="name" maxlength="80" value="${escape(state.name)}" autocomplete="off" aria-describedby="name-hint"><small class="muted" id="name-hint">${t('nameHint')}</small></label>
+        </div>
+      </details>
+
+      <div class="fields intake-context">
+        <label>${t('focus')} <small class="optional">· ${t('optional')}</small>
+          <select id="topic" name="topic">${Object.entries({general:generalTopic,...topics}).map(([value,entry]) => `<option value="${value}" ${state.topic === value ? 'selected' : ''}>${tr(entry.label)}</option>`).join('')}</select>
+        </label>
+        <label class="intake-note">${t('intakeNote')} <small class="optional">· ${t('optional')}</small>
+          <textarea id="note" name="note" rows="3" maxlength="1600" placeholder="${escape(t('noteHint'))}">${escape(state.note)}</textarea>
+        </label>
+      </div>
+      ${drawScreen()}
+      <p class="form-error" role="alert" ${state.formError ? '' : 'hidden'}>${state.formError ? t(state.formError) : ''}</p>
+      <div class="actions"><button class="primary" type="submit">${t('enterChat')} <span aria-hidden="true">→</span></button></div>
+      <p class="muted intake-privacy">${t('intakePrivacy')}</p>
+    </form>
+  </section>`;
+}
+
+const cardBackPath = '/cards/back.jpg';
+const cardFrontPath = number => '/cards/' + String(number).padStart(2,'0') + '.jpg';
+
+function frontArtwork(number, name, orientation) {
+  const alt = `${name} · ${tr(orientationLabels[orientation])}`;
+  return `<img class="card-face-art" src="${cardFrontPath(number)}" alt="${escape(alt)}" data-orientation="${orientation}">`;
+}
+
+function cardFlip(card) {
+  return `<div class="card-turn"><div class="card-turn-inner">
+    <div class="card-side card-side-back"><img src="${cardBackPath}" alt=""></div>
+    <div class="card-side card-side-front">${frontArtwork(card.number,tr(card.name),card.orientation)}</div>
+  </div></div>`;
+}
+
+function startCardFlip() {
+  const spread = app.querySelector('.spread-grid.is-face-down');
+  if (!spread) return;
+  const ready = Promise.allSettled([...spread.querySelectorAll('img')].map(img => img.decode()));
+  ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!spread.isConnected || !spread.getBoundingClientRect().width) return;
+    state.animateArt = false;
+    spread.classList.remove('is-face-down');
+  })));
+}
+
+function deckPicker() {
+  const active = state.pickerSlot;
+  const unavailable = state.picks.filter((_,index) => index !== active).map(value => Number(asciiDigits(value)));
+  return `<details id="deck-browser" class="deck-browser" ${state.deckOpen ? 'open' : ''}>
+    <summary>${t('browseDeck')}</summary>
+    <div class="deck-picker">
+      <label>${t('pickerPosition')}<select id="picker-position">${positions.map((position,index) => `<option value="${index}" ${index === active ? 'selected' : ''}>${t(position)}</option>`).join('')}</select></label>
+      <div class="deck-grid">${deck.map(card => `<button type="button" class="quiet deck-card" data-deck-number="${card.number}"
+        aria-label="${t('hiddenCard')} ${card.number}"
+        aria-pressed="${Number(asciiDigits(state.picks[active])) === card.number}"
+        ${unavailable.includes(card.number) ? 'disabled' : ''}><span>${card.number}</span></button>`).join('')}</div>
+    </div>
+  </details>`;
+}
+
+function drawScreen() {
+  return `<details class="birth-extras intake-draw" ${state.drawOpen ? 'open' : ''}>
+    <summary>${t('optionalDraw')} <span class="optional">· ${t('optional')}</span>${state.picks.some(Boolean) ? ` <span class="optional">· ${state.picks.filter(Boolean).length}/3</span>` : ''}</summary>
+    <div class="intake-deck">
+      <p class="muted">${t('cardsIntro')}</p>
+      <div class="draw-grid">${positions.map((position,index) => `
+        <div class="draw-card"><label><img class="card-back-preview" src="${cardBackPath}" alt="">
+          <span class="position">${t(position)}</span><input inputmode="numeric" maxlength="2" name="${position}" placeholder="1–78" value="${escape(state.picks[index])}" autocomplete="off">
+        </label><label class="orientation-control"><span>${t('orientation')}</span><select name="orientation-${position}" aria-label="${t(position)} · ${t('orientation')}">
+          ${Object.entries(orientationLabels).map(([value,label]) => `<option value="${value}" ${state.orientations[index] === value ? 'selected' : ''}>${tr(label)}</option>`).join('')}
+        </select></label></div>`).join('')}</div>
+      ${deckPicker()}
+      <div class="actions"><button class="quiet" type="button" id="clear-draw">${t('clearDraw')}</button>
+        <button class="quiet" type="button" id="draw">${t('draw')}</button></div>
+    </div>
+  </details>`;
+}
+
+function dateLabel(value, time = false) {
+  const date = new Date(value.length === 10 ? value + 'T12:00:00' : value);
+  return new Intl.DateTimeFormat(state.lang, time ? {dateStyle:'medium', timeStyle:'short'} : {dateStyle:'medium'}).format(date);
+}
+
+function storeEntry(entry) {
+  state.entry = entry;
+  try {
+    state.entry = writeEntry(localStorage, entry);
+    state.storageError = false;
+  } catch {
+    state.storageError = true;
+  }
+}
+
+function factList(facts) {
+  return facts.length
+    ? `<ul class="recap-facts">${facts.map(fact => `<li>${escape(fact.text)}</li>`).join('')}</ul>`
+    : `<p class="muted">${t('emptyFacts')}</p>`;
+}
+
+function timeline(snapshots) {
+  if (snapshots.length < 2) return '';
+  const dateOrEmpty = value => value ? dateLabel(value) : t('noDate');
+  return `<details class="check-timeline" open>
+    <summary>${t('timeline')}</summary>
+    <ol>${snapshots.slice(1).reverse().map((after, index) => {
+      const before = snapshots[snapshots.length - 2 - index];
+      const changed = differences(before.facts, after.facts);
+      const dateChanged = before.stopDate !== after.stopDate;
+      return `<li><time datetime="${escape(after.date)}">${dateLabel(after.date,true)}</time>
+        <p>${escape(after.note)}</p>
+        ${changed.map(item => `<dl class="check-difference"><div><dt>${t('then')}</dt><dd>${escape(item.before || t('newFact'))}</dd></div><div><dt>${t('now')}</dt><dd>${escape(item.after)}</dd></div></dl>`).join('')}
+        ${dateChanged ? `<dl class="check-difference"><div><dt>${t('stopDate')} · ${t('then')}</dt><dd>${dateOrEmpty(before.stopDate)}</dd></div><div><dt>${t('stopDate')} · ${t('now')}</dt><dd>${dateOrEmpty(after.stopDate)}</dd></div></dl>` : ''}
+        ${!changed.length && !dateChanged ? `<p class="muted">${t('noFactChange')}</p>` : ''}
+      </li>`;
+    }).join('')}</ol>
+  </details>`;
+}
+
+function takeawayMarkup(takeaway) {
+  return takeaway ? `<strong>${t('takeaway')}</strong> ${escape(takeaway)}` : '';
+}
+
+function recapScreen() {
+  const current = state.entry.snapshots.at(-1);
+  const takeaway = state.entry.snapshots.findLast(snapshot => snapshot.takeaway)?.takeaway;
+  return `<section class="decision-recap" aria-labelledby="recap-title">
+    <div class="recap-heading"><h3 id="recap-title">${t('recap')}</h3>
+      <button class="quiet" type="button" id="start-check" ${state.checkIn ? 'hidden' : ''}>${t('checkIn')}</button>
+    </div>
+    ${factList(current.facts)}
+    <label class="stop-label">${t('stopDate')}<input type="date" id="stop-date" value="${escape(state.checkIn ? state.checkStop : current.stopDate)}" aria-describedby="stop-hint"></label>
+    <p class="muted" id="stop-hint">${t('stopHint')}</p>
+    <p class="recap-takeaway" id="recap-takeaway" ${takeaway ? '' : 'hidden'}>${takeawayMarkup(takeaway)}</p>
+    <p id="history-status" class="muted" role="status">${state.storageError ? t('storageError') : ''}</p>
+    ${state.checkIn ? `<form id="check-form">
+      <div class="check-before"><h4>${t('savedFacts')}</h4>${factList(current.facts)}</div>
+      <label>${t('checkPrompt')}<textarea id="check-note" name="note" required maxlength="360" rows="3">${escape(state.checkNote)}</textarea></label>
+      <div class="check-actions"><button class="quiet" id="cancel-check" type="button">${t('cancel')}</button><button class="primary" type="submit">${t('saveCheck')}</button></div>
+    </form>` : ''}
+    ${timeline(state.entry.snapshots)}
+  </section>`;
+}
+
+function showHistory() {
+  let entries = [];
+  let unavailable = false;
+  try { entries = listEntries(localStorage); } catch { unavailable = true; }
+  historyDialog.innerHTML = `<div class="history-head"><h2 id="history-title">${t('history')}</h2><button class="quiet" type="button" id="close-history" autofocus>${t('close')}</button></div>
+    <p class="muted">${t('historyPrivacy')}</p>
+    ${unavailable ? `<p role="status">${t('storageError')}</p>` : entries.length
+      ? `<ol class="history-list">${entries.map(entry => {
+        const first = entry.snapshots[0];
+        const latest = entry.snapshots.at(-1);
+        const topic = topics[entry.profile.topic]?.label ?? generalTopic.label;
+        const takeaway = entry.snapshots.findLast(snapshot => snapshot.takeaway)?.takeaway;
+        return `<li><div class="history-entry-head"><div><h3>${tr(topic)}</h3><time datetime="${escape(first.date)}">${dateLabel(first.date,true)}</time></div>
+          <button class="quiet" type="button" data-reading-id="${escape(entry.id)}">${t('openReading')}</button></div>
+          ${entry.spread ? `<p class="history-cards">${t('savedCards')} · ${entry.spread.join(' · ')}</p>` : ''}
+          ${latest.facts.length ? factList(latest.facts) : ''}
+          ${takeaway ? `<p class="recap-takeaway"><strong>${t('takeaway')}</strong> ${escape(takeaway)}</p>` : ''}
+        </li>`;
+      }).join('')}</ol>` : `<p class="muted history-empty">${t('historyEmpty')}</p>`}`;
+  if (!historyDialog.open) historyDialog.showModal();
+}
+
+historyDialog.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button?.id === 'close-history') historyDialog.close();
+  if (!button?.dataset.readingId) return;
+  let entry;
+  try { entry = readEntry(localStorage,button.dataset.readingId); } catch {}
+  if (!entry) return showHistory();
+  historyDialog.close();
+  enterConsultation(entry.profile,entry);
+});
+
+function paintWheel() {
+  const canvas = document.querySelector('#wheel');
+  const ctx = canvas?.getContext('2d');
+  if (!ctx) return;
+  const [w, h] = [500, 320];
+  ctx.scale(2, 2);
+  const [x, y] = [273, 159];
+  const tau = Math.PI * 2;
+  const gold = getComputedStyle(canvas).getPropertyValue('--accent-gold').trim();
+  const shade = alpha => gold + alpha.toString(16).padStart(2,'0');
+  const gradient = ctx.createRadialGradient(x,y,6,x,y,174);
+  gradient.addColorStop(0,shade(38)); gradient.addColorStop(.62,shade(17)); gradient.addColorStop(1,shade(0));
+  ctx.fillStyle = gradient; ctx.fillRect(0,0,w,h);
+  function line(x1,y1,x2,y2) { ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+  function circle(cx,cy,r) { ctx.beginPath(); ctx.arc(cx,cy,r,0,tau); ctx.stroke(); }
+  ctx.lineWidth = .65;
+  ctx.strokeStyle = shade(93);
+  [76,106,113,132,144].forEach(radius => circle(x,y,radius));
+  ctx.save();
+  ctx.setLineDash([1,5]); ctx.strokeStyle = shade(153); circle(x,y,151); ctx.restore();
+  for (let i = 0; i < 72; i++) {
+    const angle = i * tau / 72;
+    const at = radius => [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius];
+    ctx.strokeStyle = i % 6 === 0 ? shade(114) : shade(63);
+    line(...at(i % 6 === 0 ? 113 : 128), ...at(132));
+    if (i % 6 === 0) line(...at(76), ...at(106));
+  }
+  ctx.strokeStyle = shade(57);
+  line(x - 165,y,x + 165,y); line(x,y - 154,x,y + 154);
+  ctx.fillStyle = gold;
+  ctx.font = '16px Georgia, serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  [...'♈♉♊♋♌♍♎♏♐♑♒♓'].forEach((sign,i) => {
+    const angle = (i + .5) * tau / 12 - Math.PI / 2;
+    ctx.fillText(sign, x + Math.cos(angle) * 92, y + Math.sin(angle) * 92);
+  });
+  ctx.strokeStyle = shade(140);
+  circle(x,y,50);
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  ctx.arc(x-1,y,28,-Math.PI/2,Math.PI/2,true);
+  ctx.bezierCurveTo(x-26,y+13,x-26,y-13,x-1,y-28);
+  ctx.fill();
+  ctx.strokeStyle = shade(160);
+  ctx.beginPath(); ctx.arc(x-1,y,28,-Math.PI/2,Math.PI/2); ctx.stroke();
+  function star(cx,cy,r,alpha) {
+    ctx.fillStyle = shade(Math.round(alpha * 255)); ctx.beginPath();
+    for (let i=0;i<8;i++) {
+      const angle = i*Math.PI/4 - Math.PI/2;
+      const length = i%2 ? r*.19 : r;
+      const point = [cx+Math.cos(angle)*length,cy+Math.sin(angle)*length];
+      if (i===0) ctx.moveTo(...point); else ctx.lineTo(...point);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  [[x+17,y-7,5,.9],[x+13,y+13,3,.8],[x+23,y+7,2,.7],[91,83,9,.8],[446,103,11,.88],[115,237,6,.65],
+    [426,254,6,.74],[71,189,4,.45],[470,199,4,.49],[152,52,4,.62],[385,39,4,.57],[362,289,4,.49],
+    [174,280,3,.58],[109,139,2,.48],[422,57,2,.58],[461,141,2,.42],[69,112,2,.6],[139,268,2,.51]]
+    .forEach(args => star(...args));
+}
+
+// Consultation workspace.
+function enterConsultation(profile, saved = null, intake = {}) {
+  state.controller?.abort();
+  const spread = saved?.spread ?? intake.spread ?? null;
+  const orientations = saved?.orientations ?? intake.orientations ?? uprightSpread;
+  Object.assign(state,{
+    profile, spread, orientations:[...orientations], picks:spread?.map(String) ?? ['','',''],
+    birthdate:profile.birthdate, weekday:profile.weekday == null ? '' : String(profile.weekday),
+    birthTime:profile.birthTime ?? '', birthplace:profile.birthplace ?? '', name:profile.name ?? '',
+    topic:profile.topic ?? 'general', note:intake.note ?? '', drawOpen:Boolean(spread), pickerSlot:0, deckOpen:false,
+    entry:saved ?? createEntry(profile,spread,crypto.randomUUID(),new Date(),orientations),
+    turns:[], draft:'', formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'',
+    activeFocus:null, share:'', storageError:false, systemsOpen:false, artworkOpen:false, animateArt:true,
+    checkIn:false, notesOpen:false, checkNote:'', checkStop:'', epoch:state.epoch+1,
+  });
+  void requestTurn({intent:'opening'});
+  document.querySelector('#room-title')?.focus({preventScroll:true});
+}
+
+function roomTools(ready) {
+  return `<details class="systems-drawer" ${state.systemsOpen ? 'open' : ''}>
+    <summary>${t('systems')}</summary>
+    <div class="drawer-content">
+      <nav class="room-systems" aria-label="${t('systems')}">${Object.entries(focusNames).map(([id,label]) =>
+        `<button type="button" class="system-button" data-system="${id}" ${ready ? '' : 'disabled'} aria-pressed="${state.activeFocus === id}">${tr(label)}</button>`).join('')}</nav>
+      ${state.spread ? `<details class="room-art" ${state.artworkOpen ? 'open' : ''}>
+        <summary>${t('revealedSpread')}</summary>
+        <div class="spread-grid ${state.animateArt ? 'is-face-down' : ''}">${state.spread.map((number,index) => {
+          const card = orient(getCard(number),state.orientations[index]);
+          return `<figure>${cardFlip(card)}<figcaption class="spread-caption">${t(positions[index])} · ${tr(card.name)} · ${tr(orientationLabels[card.orientation])}</figcaption></figure>`;
+        }).join('')}</div><p class="muted">${t('artCredit')}</p>
+      </details>` : ''}
+      ${state.share ? `<div class="actions">
+        <button class="quiet" type="button" data-share="copy">${t('copyCard')}</button>
+        <button class="quiet" type="button" data-share="download">${t('downloadCard')}</button>
+      </div><p id="live-share-status" role="status"></p>` : ''}
+    </div>
+  </details>`;
+}
+
+function consultationRoom() {
+  const ready = state.opened && !state.pending && !state.liveError && !state.support;
+  const errors = {API_KEY_REQUIRED:'keyRequired',API_KEY_REJECTED:'keyRejected',PROVIDER_LIMIT:'rateLimited',MODEL_UNAVAILABLE:'modelUnavailable',RESPONSE_BLOCKED:'responseBlocked'};
+  const error = state.liveError ? errors[state.liveError] ?? 'liveFailed' : '';
+  return `<main class="consult-room" aria-labelledby="room-title">
+    <header class="room-header">
+      <div class="room-title"><h1 id="room-title" tabindex="-1">${t('roomLabel')}</h1>
+        <div class="room-controls"><button class="quiet" type="button" id="edit-intake">${t('editIntake')}</button>
+        ${roomTools(ready)}</div>
+      </div>
+    </header>
+    <section class="room-thread" id="messages" role="log" aria-label="${t('roomLabel')}" aria-live="polite" tabindex="0">
+      <div class="thread-inner">
+        ${state.turns.map(turn => `<div class="message ${turn.role}"><span>${turn.role === 'user' ? t('me') : 'Astro Mirror'}</span><p>${escape(turn.content)}</p></div>`).join('')}
+        ${state.pending ? `<p id="live-progress" class="muted pending" ${state.streaming ? 'hidden' : ''}>${t(state.opened ? 'typing' : 'connecting')}</p>
+          <div id="live-bubble" class="message assistant" ${state.streaming ? '' : 'hidden'}><span>Astro Mirror</span><p id="live-text">${escape(state.streaming)}</p></div>` : ''}
+      </div>
+    </section>
+    <footer class="consult-composer">
+      ${error ? `<section class="live-notice" role="alert"><strong>${t(error)}</strong>
+        ${error === 'keyRequired' ? `<p>${state.lang === 'my' ? 'API Key Required for Live Consultation · ' : ''}${t('keyHelp')}</p>` : ''}
+        <button id="retry-live" class="quiet" type="button">${t(state.liveError === 'RESPONSE_BLOCKED' && state.lastRequest?.intent === 'turn' ? 'editMessage' : 'retry')}</button></section>` : ''}
+      ${state.support ? `<aside class="live-notice" role="alert"><strong>${t('support')}</strong><p>${escape(state.support)}</p></aside>` : ''}
+      <details class="consult-notes" ${state.notesOpen ? 'open' : ''}><summary>${t('recap')}</summary>${recapScreen()}</details>
+      <form id="chat-form">
+        <div class="composer"><textarea name="message" id="message" rows="2" maxlength="1600" placeholder="${t('write')}" aria-label="${t('write')}" ${!state.opened || state.support ? 'disabled' : 'required'}>${escape(state.draft)}</textarea>
+          <button class="primary" type="submit" ${ready ? '' : 'disabled'}>${t('send')}</button></div>
+      </form>
+      <p class="muted room-disclaimer">${t('notice')}</p>
+      <details class="consult-privacy"><summary>${state.lang === 'my' ? 'ကိုယ်ရေးအချက်အလက်' : 'Privacy'}</summary><p class="muted">${t('intakePrivacy')}</p></details>
+    </footer>
+  </main>`;
+}
+
+function render({bottom = false} = {}) {
+  const previous = document.querySelector('#messages');
+  const scroll = previous?.scrollTop ?? 0;
+  document.documentElement.lang = state.lang;
+  document.body.classList.toggle('in-consultation',Boolean(state.profile));
+  app.innerHTML = `<header class="site-header"><div class="nav">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>Astro Mirror</span></div>
+      <div class="nav-actions">
+        <button class="quiet history-open" type="button" id="open-history" aria-haspopup="dialog">${t('history')}</button>
+        <div class="language" role="group" aria-label="${state.lang === 'my' ? 'ဘာသာစကား' : 'Language'}">
+          <button type="button" lang="my" data-lang="my" aria-pressed="${state.lang === 'my'}">မြန်မာ</button>
+          <button type="button" lang="en" data-lang="en" aria-pressed="${state.lang === 'en'}">EN</button>
+        </div>
+      </div>
+    </div></header>
+    ${state.profile ? consultationRoom() : `<main class="layout intake-layout">
+      <section class="hero">
+        <div class="hero-copy"><p class="eyebrow">${t('ritual')}</p><h1>${t('consultTitle')}</h1><p class="intro">${t('consultIntro')}</p></div>
+        <div class="sky" aria-hidden="true"><canvas id="wheel" width="1000" height="640"></canvas></div>
+      </section>
+      ${startScreen()}
+      <footer><span aria-hidden="true">ⓘ</span><p>${t('notice')}</p></footer>
+    </main>`}`;
+  if (!state.profile) paintWheel();
+  else {
+    const thread = document.querySelector('#messages');
+    thread.scrollTop = bottom ? thread.scrollHeight : scroll;
+    startCardFlip();
+  }
+}
+
+function showError(key, selector) {
+  state.formError = key;
+  const field = document.querySelector(selector);
+  const error = field?.closest('form')?.querySelector('.form-error');
+  if (error) {
+    error.hidden = false;
+    error.textContent = t(key);
+  }
+  if (field?.closest('details')) field.closest('details').open = true;
+  field?.focus();
+}
+
+function liveFailure(code) {
+  return Object.assign(new Error('Live consultation unavailable'),{code});
+}
+
+async function* liveEvents(response) {
+  if (!response.ok) throw liveFailure((await response.json().catch(() => ({}))).code);
+  if (!response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) throw liveFailure();
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  try {
+    while (true) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      buffer += value;
+      let next;
+      while ((next = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0,next);
+        buffer = buffer.slice(next+1);
+        if (line.trim()) yield JSON.parse(line);
+      }
+    }
+    if (buffer.trim()) throw liveFailure();
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+function appendDelta(text) {
+  state.streaming += text;
+  const thread = document.querySelector('#messages');
+  const nearBottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
+  document.querySelector('#live-bubble').hidden = false;
+  document.querySelector('#live-progress').hidden = true;
+  document.querySelector('#live-text').textContent = state.streaming;
+  if (nearBottom) thread.scrollTop = thread.scrollHeight;
+}
+
+function chooseSystem(focus) {
+  if (!validFocus(focus) || !state.opened || state.pending || state.liveError || state.support) return;
+  state.systemsOpen = false;
+  void requestTurn({intent:'system',focus});
+}
+
+async function requestTurn(input) {
+  const epoch = state.epoch;
+  const controller = new AbortController();
+  state.controller = controller;
+  state.pending = true;
+  state.streaming = '';
+  state.lastRequest = input;
+  state.liveError = '';
+  render({bottom:true});
+  try {
+    const response = await fetch('/api/chat',{
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+      body:JSON.stringify({intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
+        profile:state.profile,note:state.note,spread:state.spread,orientations:state.orientations,
+        turns:state.turns.slice(-30)}),
+    });
+    let result;
+    for await (const event of liveEvents(response)) {
+      if (epoch !== state.epoch) return;
+      if (event.type === 'error') throw liveFailure(event.code);
+      if (event.type === 'delta') appendDelta(event.text);
+      if (event.type === 'done' || event.type === 'support') result = event;
+    }
+    if (epoch !== state.epoch) return;
+    if (result?.type === 'support') {
+      state.support = result.text;
+      return;
+    }
+    if (result?.type !== 'done' || !state.streaming.trim()) throw liveFailure();
+    const text = state.streaming.trim();
+    state.turns.push({role:'assistant',content:text});
+    state.opened = true;
+    state.activeFocus = result.focus ?? state.activeFocus;
+    if (result.share) state.share = result.share;
+    const content = input.intent === 'opening' ? state.note : input.content;
+    const facts = state.entry.snapshots.at(-1).facts;
+    storeEntry(updateSnapshot(state.entry,{
+      facts:content ? mergeFacts(facts,content) : facts,
+      ...(input.intent === 'opening' ? {} : {takeaway:mentorTakeaway({mode:'ai',text},state.lang)}),
+    }));
+  } catch (error) {
+    if (epoch !== state.epoch) return;
+    state.liveError = error.code || 'STREAM_FAILED';
+  } finally {
+    if (epoch === state.epoch) {
+      const thread = document.querySelector('#messages');
+      const bottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
+      const focused = document.activeElement;
+      state.pending = false;
+      state.streaming = '';
+      state.controller = null;
+      render({bottom});
+      if (state.liveError) document.querySelector('#retry-live')?.focus({preventScroll:true});
+      else if (!state.support && (focused === document.body || focused?.id === 'room-title' || focused?.id === 'message')) {
+        document.querySelector('#message')?.focus({preventScroll:true});
+      }
+    }
+  }
+}
+
+async function exportCard(button) {
+  const card = state.share;
+  if (!card) return;
+  const status = document.querySelector('#live-share-status');
+  if (button.dataset.share === 'download') {
+    const url = URL.createObjectURL(new Blob([card + '\n'],{type:'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Astro-Mirror-Summary.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+    if (status) status.textContent = t('downloaded');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(card);
+    if (status) status.textContent = t('copied');
+  } catch {
+    if (status) status.textContent = t('copyError');
+  }
+}
+
+app.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.id === 'open-history') return showHistory();
+  if (button.dataset.share) return void exportCard(button);
+  if (button.dataset.system) return chooseSystem(button.dataset.system);
+  if (button.dataset.lang) {
+    state.lang = button.dataset.lang;
+    try { localStorage.setItem('astro-mirror-language',state.lang); } catch {}
+    render();
+    document.querySelector('[data-lang="' + state.lang + '"]')?.focus();
+    return;
+  }
+  if (button.id === 'retry-live' && state.lastRequest && !state.pending) {
+    if (state.liveError === 'RESPONSE_BLOCKED' && state.lastRequest.intent === 'turn') {
+      state.draft = state.turns.pop().content;
+      state.liveError = '';
+      render({bottom:true});
+      document.querySelector('#message')?.focus();
+      return;
+    }
+    return void requestTurn(state.lastRequest);
+  }
+  if (button.id === 'edit-intake') {
+    state.controller?.abort();
+    Object.assign(state,{profile:null,entry:null,formError:'',epoch:state.epoch+1});
+    render();
+    document.querySelector('#birthdate')?.focus();
+    return;
+  }
+  if (button.id === 'start-check' || button.id === 'cancel-check') {
+    state.checkIn = button.id === 'start-check';
+    state.checkNote = '';
+    state.checkStop = state.entry.snapshots.at(-1).stopDate;
+    render();
+    document.querySelector(state.checkIn ? '#check-note' : '#start-check')?.focus();
+  }
+  if (button.id === 'clear-draw') {
+    state.picks = ['','',''];
+    state.orientations = [...uprightSpread];
+    state.pickerSlot = 0;
+    state.formError = '';
+    render();
+    document.querySelector('#clear-draw')?.focus({preventScroll:true});
+  }
+  if (button.id === 'draw') {
+    const pool = Array.from({length:78},(_,index) => index+1);
+    state.picks = positions.map(() => String(pool.splice(Math.floor(Math.random() * pool.length),1)[0]));
+    state.formError = '';
+    render({bottom:true});
+    document.querySelector('#draw')?.focus({preventScroll:true});
+  }
+  if (button.dataset.deckNumber) {
+    state.picks[state.pickerSlot] = button.dataset.deckNumber;
+    const empty = state.picks.findIndex(value => !value);
+    if (empty >= 0) state.pickerSlot = empty;
+    state.deckOpen = true;
+    state.formError = '';
+    render({bottom:true});
+    document.querySelector('#picker-position')?.focus({preventScroll:true});
+  }
+});
+
+app.addEventListener('input', event => {
+  const input = event.target;
+  if (input.id === 'birthdate') {
+    const typed = asciiDigits(input.value);
+    if (/^\d{5,8}$/.test(typed)) input.value = typed.slice(0,2) + '/' + typed.slice(2,4) + '/' + typed.slice(4);
+    state.birthdate = input.value;
+  }
+  if (input.id === 'birthTime') {
+    const typed = asciiDigits(input.value);
+    if (/^\d{3,4}$/.test(typed)) input.value = typed.slice(0,2) + ':' + typed.slice(2);
+    state.birthTime = input.value;
+  }
+  if (['weekday','birthplace','name','topic','note'].includes(input.id)) state[input.id] = input.value;
+  const position = positions.indexOf(input.name);
+  if (position >= 0) state.picks[position] = input.value;
+  if (input.id === 'message') state.draft = input.value;
+  if (input.id === 'check-note') state.checkNote = input.value;
+});
+
+app.addEventListener('change', event => {
+  const input = event.target;
+  if (input.id === 'picker-position') {
+    state.pickerSlot = Number(input.value);
+    render();
+    document.querySelector('#picker-position')?.focus({preventScroll:true});
+  }
+  if (input.name?.startsWith('orientation-')) {
+    state.orientations[positions.indexOf(input.name.slice('orientation-'.length))] = input.value;
+  }
+  if (input.id !== 'stop-date' || !validStopDate(input.value)) return;
+  if (state.checkIn) {
+    state.checkStop = input.value;
+    return;
+  }
+  storeEntry(updateSnapshot(state.entry,{stopDate:input.value}));
+  document.querySelector('#history-status').textContent = t(state.storageError ? 'storageError' : 'savedDate');
+});
+
+app.addEventListener('toggle', event => {
+  if (!event.target.isConnected) return;
+  if (event.target.classList.contains('birth-extras')) state.extras = event.target.open;
+  if (event.target.classList.contains('consult-notes')) state.notesOpen = event.target.open;
+  if (event.target.id === 'deck-browser') state.deckOpen = event.target.open;
+  if (event.target.classList.contains('intake-draw')) state.drawOpen = event.target.open;
+  if (event.target.classList.contains('systems-drawer')) {
+    state.systemsOpen = event.target.open;
+    if (state.systemsOpen) startCardFlip();
+  }
+  if (event.target.classList.contains('room-art')) {
+    state.artworkOpen = event.target.open;
+    if (state.artworkOpen) startCardFlip();
+  }
+},true);
+
+app.addEventListener('keydown', event => {
+  if (event.target.id === 'message' && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  }
+});
+
+app.addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  if (event.target.id === 'birth-form') {
+    const birthdate = String(data.get('birthdate')).trim();
+    if (!parseBirthdate(birthdate)) return showError('badBirth','#birthdate');
+    const rawWeekday = String(data.get('weekday'));
+    const birthTime = String(data.get('birthTime'));
+    if (!getProfile({birthdate,birthTime})) return showError('badTime','#birthTime');
+    const profile = getProfile({birthdate,birthTime,weekday:rawWeekday === '' ? null : Number(rawWeekday),
+      birthplace:String(data.get('birthplace')),name:String(data.get('name')),topic:state.topic});
+    if (!profile) return showError('badExtras','#birthplace');
+    const picks = positions.map(position => asciiDigits(String(data.get(position)).trim()));
+    const spread = picks.every(value => /^\d{1,2}$/.test(value)) ? getSpread(picks.map(Number)) : null;
+    if (picks.some(Boolean) && !spread) return showError('badCards','input[name="past"]');
+    const orientations = getOrientations(positions.map(position => data.get('orientation-' + position)));
+    return enterConsultation(profile,null,{spread,orientations,note:state.note.trim()});
+  }
+  if (event.target.id === 'check-form') {
+    const note = shortText(String(data.get('note') ?? ''),360);
+    if (!note) return;
+    const current = state.entry.snapshots.at(-1);
+    storeEntry(addCheckIn(state.entry,{note,stopDate:state.checkStop,facts:mergeFacts(current.facts,note)}));
+    state.checkIn = false;
+    state.checkNote = '';
+    render();
+    document.querySelector('.check-timeline summary')?.focus();
+    return;
+  }
+  if (event.target.id === 'chat-form' && state.opened && !state.pending && !state.liveError && !state.support) {
+    const content = String(data.get('message') ?? '').trim();
+    if (!content) return;
+    state.turns.push({role:'user',content});
+    state.draft = '';
+    void requestTurn({intent:'turn',content});
+  }
+});
+
+render();
+

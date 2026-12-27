@@ -1,0 +1,14 @@
+{
+  "name": "astro-mirror",
+  "version": "4.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.mjs",
+    "test": "node --test",
+    "build": "node --disable-warning=ExperimentalWarning scripts/build.mjs"
+  }
+}
