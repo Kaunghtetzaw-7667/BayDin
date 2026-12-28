@@ -5,6 +5,12 @@ import type { Orientations } from './tarotDeck.ts';
 import { getMahaBote } from './mahabote.ts';
 
 export const topics = {
+  wellbeing: {
+    label:['Wellbeing','ကျန်းမာရေး / စိတ်ငြိမ်မှု'], icon:'♡',
+    risk:['Stress can make a short-term feeling seem permanent.','ဖိအားများတဲ့အခါ ခဏတာ ခံစားချက်ကို အမြဲတမ်းဖြစ်နေမယ်လို့ ထင်မိနိုင်ပါတယ်။'],
+    step:['Set aside a few minutes to identify one thing that would ease your day.','ဒီနေ့ကို နည်းနည်းသက်သာစေမယ့် အရာတစ်ခု စဉ်းစားဖို့ မိနစ်အနည်းငယ် ဖယ်ထားပါ။'],
+    question:['What would make today feel a little more manageable?','ဒီနေ့ကို နည်းနည်းပိုပြီး ကိုင်တွယ်ရလွယ်စေမယ့် အရာက ဘာလဲ။'],
+  },
   career: {
     label:['Career / Work','အလုပ်အကိုင်'], icon:'▣',
     risk:['Waiting on one employer without a reply date can narrow your options.','အကြောင်းပြန်မယ့်ရက် မသိဘဲ အလုပ်ရှင်တစ်ဦးတည်းကို စောင့်နေရင် ရွေးချယ်စရာ နည်းသွားနိုင်ပါတယ်။'],
@@ -38,11 +44,39 @@ export const generalTopic = {
   question:['Which part of this situation could you check for yourself today?','ဒီအခြေအနေထဲက ဘယ်အချက်ကို ဒီနေ့ ကိုယ်တိုင် စစ်ကြည့်နိုင်မလဲ။'],
 } satisfies { label: Local; risk: Local; step: Local; question: Local };
 
+export const readingStyles = {
+  traditional:['Traditional · MahaBote','မဟာဘုတ် / ရိုးရာဗေဒင်'],
+  astrology:['Astrology','ဂြိုဟ်စီးကြောင်း'],
+  symbolic:['Tarot / Symbolic','Tarot / သင်္ကေတ'],
+  psychology:['Psychology-Guided','စိတ်ပညာပေါင်းစပ်'],
+} satisfies Record<string,Local>;
+
+type ReadingStyle = keyof typeof readingStyles;
+const validReadingStyle = (value: unknown): value is ReadingStyle =>
+  typeof value === 'string' && Object.hasOwn(readingStyles,value);
+
+export function validKeyDate(value: unknown): value is string {
+  if (value === '') return true;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value;
+}
+
+export const consultationTopics = {
+  general:generalTopic.label,
+  career:['Career','အလုပ်အကိုင်'],
+  business:['Finance','ငွေကြေး'],
+  love:['Relationships','ဆက်ဆံရေး'],
+  life:['Decisions','လမ်းဆုံလမ်းခွ'],
+  wellbeing:topics.wellbeing.label,
+} satisfies Record<string,Local>;
+
 export type Topic = keyof typeof topics | 'general';
 export interface Profile {
   birthdate: string;
   weekday?: number | null;
   topic?: Topic;
+  readingStyle?: ReadingStyle;
   birthTime?: string;
   birthplace?: string;
   name?: string;
@@ -51,12 +85,14 @@ export type Spread = readonly [number, number, number];
 export const validTopic = (value: unknown): value is Topic =>
   typeof value === 'string' && (value === 'general' || Object.hasOwn(topics, value));
 
-export function getProfile(value: unknown): Profile | null {
+export function getProfile(value: unknown, {allowUndated = false} = {}): Profile | null {
   if (!value || typeof value !== 'object') return null;
   const data = value as Record<string, unknown>;
   const {birthdate, weekday = null} = data;
   const topic = data.topic || 'general';
-  if (typeof birthdate !== 'string' || !parseBirthdate(birthdate) || !validTopic(topic)) return null;
+  const readingStyle = data.readingStyle;
+  if (readingStyle !== undefined && !validReadingStyle(readingStyle)) return null;
+  if (typeof birthdate !== 'string' || (!(allowUndated && birthdate === '') && !parseBirthdate(birthdate)) || !validTopic(topic)) return null;
   if (weekday !== null && (typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 0 || weekday >= weekdays.length)) return null;
   const birthTime = optionalText(data.birthTime, 12);
   const birthplace = optionalText(data.birthplace, 100);
@@ -64,7 +100,7 @@ export function getProfile(value: unknown): Profile | null {
   if (birthTime === null || birthplace === null || name === null) return null;
   const time = asciiDigits(birthTime);
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
-  return {birthdate, weekday, topic, birthTime:time, birthplace, name};
+  return {birthdate, weekday, topic, birthTime:time, birthplace, name, ...(readingStyle === undefined ? {} : {readingStyle})};
 }
 
 function optionalText(value: unknown, limit: number) {

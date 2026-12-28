@@ -40,11 +40,12 @@ function validSnapshot(value: unknown): value is Snapshot {
 }
 
 function savedProfile(profile: Profile): Profile {
-  const weekday = birthWeekday(profile);
+  const weekday = profile.birthdate ? birthWeekday(profile).stored : null;
   // Keep the weekday interpretation reproducible without storing raw time, place or name.
   return {
     birthdate:profile.birthdate, topic:profile.topic,
-    weekday:weekday.stored,
+    weekday,
+    ...(profile.readingStyle ? {readingStyle:profile.readingStyle} : {}),
   };
 }
 
@@ -71,7 +72,7 @@ export function readEntry(storage: Storage, id: string): Entry | null {
   if (!raw) return null;
   try {
     const {id:savedId, profile:rawProfile, spread:rawSpread, orientations:rawOrientations, snapshots, version} = JSON.parse(raw);
-    const profile = getProfile(rawProfile);
+    const profile = getProfile(rawProfile,{allowUndated:true});
     const spread = getSpread(rawSpread);
     const orientations = getOrientations(rawOrientations);
     if (savedId !== id || !profile || (rawSpread !== null && !spread) || !orientations || !Number.isSafeInteger(version) || version < 1 ||
