@@ -141,6 +141,8 @@ const copy = {
   me:['You','သင်'],
   write:['Write a message…','စာတစ်စောင် ရေးပါ…'],
   send:['Send','ပို့ရန်'],
+  readIntake:['Reading your birth details and message…','မွေးဖွားမှုအချက်အလက်နဲ့ စာကို ဖတ်ရှုနေပါတယ်…'],
+  reflectChart:['Reflecting on the chart and your situation…','ဇာတာအချက်အလက်နဲ့ လက်ရှိအခြေအနေကို တွဲပြီး သုံးသပ်နေပါတယ်…'],
   typing:['Preparing a reply…','အကြောင်းပြန်ဖို့ ပြင်ဆင်နေပါတယ်…'],
   offline:['The reply could not reach you. Your message is ready to send again.','အကြောင်းပြန်စာ မရောက်ပါ။ သင့်စာကို ပြန်ပို့နိုင်ပါတယ်။'],
   local:['Local mentor','စက်တွင်း လမ်းညွှန်'],
@@ -161,7 +163,7 @@ const state = {
   lang:'my', birthdate:'', weekday:'', picks:['','',''], birthTime:'', birthplace:'', name:'', extras:false,
   orientations:[...uprightSpread], pickerSlot:0, deckOpen:false,
   topic:'general', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false, animateArt:true,
-  profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', opened:false,
+  profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', readingStage:'readIntake', opened:false,
   formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
   entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
 };
@@ -464,6 +466,34 @@ function roomTools(ready) {
   </details>`;
 }
 
+const readingHeadings = new Set([
+  'ဗေဒင်အရ မြင်ရတဲ့ အချက်','စိတ်ပညာရှုထောင့်','လုပ်သင့်တာ','စိုးရိမ်ရတဲ့ အချက်','ရှောင်ရမယ့် အရာ',
+  'Astrological reading','Psychological perspective','What to do now','What to watch for','What to avoid',
+]);
+
+function mentorSections(content) {
+  const blocks = [];
+  let heading = '';
+  let lines = [];
+  function flush() {
+    if (!heading && !lines.some(line => line.trim())) return;
+    const body = lines.join('\n').trim();
+    blocks.push(`<section class="mentor-section">${heading ? `<h3>${escape(heading)}</h3>` : ''}${body ? `<p>${escape(body)}</p>` : ''}</section>`);
+  }
+  for (const line of content.split('\n')) {
+    const label = line.trim().replace(/^#{1,6}\s+|\*\*/g,'').replace(/[:：]$/,'').trim();
+    if (readingHeadings.has(label)) {
+      flush();
+      heading = label;
+      lines = [];
+    } else {
+      lines.push(line);
+    }
+  }
+  flush();
+  return blocks.join('');
+}
+
 function consultationRoom() {
   const ready = state.opened && !state.pending && !state.liveError && !state.support;
   const errors = {API_KEY_REQUIRED:'keyRequired',API_KEY_REJECTED:'keyRejected',PROVIDER_LIMIT:'rateLimited',MODEL_UNAVAILABLE:'modelUnavailable',RESPONSE_BLOCKED:'responseBlocked'};
@@ -477,9 +507,9 @@ function consultationRoom() {
     </header>
     <section class="room-thread" id="messages" role="log" aria-label="${t('roomLabel')}" aria-live="polite" tabindex="0">
       <div class="thread-inner">
-        ${state.turns.map(turn => `<div class="message ${turn.role}"><span>${turn.role === 'user' ? t('me') : 'Astro Mirror'}</span><p>${escape(turn.content)}</p></div>`).join('')}
-        ${state.pending ? `<p id="live-progress" class="muted pending" ${state.streaming ? 'hidden' : ''}>${t(state.opened ? 'typing' : 'connecting')}</p>
-          <div id="live-bubble" class="message assistant" ${state.streaming ? '' : 'hidden'}><span>Astro Mirror</span><p id="live-text">${escape(state.streaming)}</p></div>` : ''}
+        ${state.turns.map(turn => `<div class="message ${turn.role}"><span>${turn.role === 'user' ? t('me') : 'Astro Mirror'}</span>${turn.role === 'assistant' ? mentorSections(turn.content) : `<p>${escape(turn.content)}</p>`}</div>`).join('')}
+        ${state.pending ? `<p id="live-progress" class="pending reading-progress" role="status" ${state.streaming ? 'hidden' : ''}>${t(state.readingStage)}</p>
+          <div id="live-bubble" class="message assistant" ${state.streaming ? '' : 'hidden'}><span>Astro Mirror</span><div id="live-text">${mentorSections(state.streaming)}</div></div>` : ''}
       </div>
     </section>
     <footer class="consult-composer">
@@ -575,7 +605,7 @@ function appendDelta(text) {
   const nearBottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
   document.querySelector('#live-bubble').hidden = false;
   document.querySelector('#live-progress').hidden = true;
-  document.querySelector('#live-text').textContent = state.streaming;
+  document.querySelector('#live-text').innerHTML = mentorSections(state.streaming);
   if (nearBottom) thread.scrollTop = thread.scrollHeight;
 }
 
@@ -591,9 +621,17 @@ async function requestTurn(input) {
   state.controller = controller;
   state.pending = true;
   state.streaming = '';
+  state.readingStage = 'readIntake';
   state.lastRequest = input;
   state.liveError = '';
   render({bottom:true});
+  const revealAt = performance.now() + 2450;
+  const stageTimer = setTimeout(() => {
+    if (epoch !== state.epoch || !state.pending || state.streaming) return;
+    state.readingStage = 'reflectChart';
+    const label = document.querySelector('#live-progress');
+    if (label) label.textContent = t(state.readingStage);
+  },950);
   try {
     const response = await fetch('/api/chat',{
       method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
@@ -605,7 +643,12 @@ async function requestTurn(input) {
     for await (const event of liveEvents(response)) {
       if (epoch !== state.epoch) return;
       if (event.type === 'error') throw liveFailure(event.code);
-      if (event.type === 'delta') appendDelta(event.text);
+      if (event.type === 'delta') {
+        const remaining = revealAt - performance.now();
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve,remaining));
+        if (epoch !== state.epoch || controller.signal.aborted) return;
+        appendDelta(event.text);
+      }
       if (event.type === 'done' || event.type === 'support') result = event;
     }
     if (epoch !== state.epoch) return;
@@ -629,6 +672,7 @@ async function requestTurn(input) {
     if (epoch !== state.epoch) return;
     state.liveError = error.code || 'STREAM_FAILED';
   } finally {
+    clearTimeout(stageTimer);
     if (epoch === state.epoch) {
       const thread = document.querySelector('#messages');
       const bottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
