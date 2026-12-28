@@ -1,8 +1,8 @@
 import { asciiDigits, local, weekdays, parseBirthdate } from '/lib/astrology.js';
 import { verifiedBirthMetadata } from '/lib/mahabote.js';
-import { getProfile, getSpread, consultationTopics, readingStyles, validKeyDate } from '/lib/reading.js';
+import { getProfile, consultationTopics, readingStyles, validKeyDate } from '/lib/reading.js';
 import { focusNames, validFocus } from '/lib/details.js';
-import { deck, getCard, getOrientations, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
+import { consultationCards, deck, getCard, getConsultationDraw, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
 import { mergeFacts, differences, mentorTakeaway, shortText } from '/lib/product.js';
 import { createEntry, updateSnapshot, addCheckIn, readEntry, listEntries, writeEntry, validStopDate } from '/lib/history.js';
 
@@ -17,6 +17,13 @@ const copy = {
   intakePrivacy:['Your intake and messages are sent to the configured AI provider. Leave out details you prefer to keep private.','ဖြည့်ထားတဲ့ အချက်အလက်နဲ့ ဆွေးနွေးစာတွေကို ချိတ်ဆက်ထားတဲ့ AI ဝန်ဆောင်မှုဆီ ပို့ပါတယ်။ သီးသန့်ထားချင်တဲ့ အချက်တွေ ချန်ထားနိုင်ပါတယ်။'],
   intakeNote:['What’s on your mind?','လောလောဆယ် စိတ်ထဲမှာ ဘာရှိနေလဲ။'],
   noteHint:['A sentence or two about the situation is enough.','လက်ရှိ အခြေအနေကို စာကြောင်းတစ်ကြောင်း၊ နှစ်ကြောင်းလောက် ရေးနိုင်ပါတယ်။'],
+  blindDraw:['Tarot deck','တားရော့ကတ် ရွေးရန်'],
+  chooseBlind:['Choose a face-down card. Only the cards you pick are revealed.','မှောက်ထားတဲ့ ကတ်ကို ရွေးပါ။ ရွေးလိုက်တဲ့ ကတ်ကိုပဲ လှန်ပြပါမယ်။'],
+  drawOne:['One card','တစ်ချပ်'],
+  drawThree:['Three cards','သုံးချပ်'],
+  shuffleDeck:['Shuffle deck','ကတ်မွှေရန်'],
+  singleCard:['Focus card','အဓိကကတ်'],
+  drawIncomplete:['Finish the draw or clear your selection.','ကတ်ရွေးတာ အပြီးသတ်ပါ၊ ဒါမှမဟုတ် ရွေးထားတာ ဖျက်ပါ။'],
   optionalDraw:['Three-card Tarot draw','တားရော့ကတ် သုံးချပ် ရွေးရန်'],
   clearDraw:['Clear cards','ရွေးထားတာ ဖျက်ရန်'],
   editIntake:['Edit intake','ဖြည့်ထားတာ ပြင်ရန်'],
@@ -171,9 +178,9 @@ const historyDialog = document.querySelector('#history-drawer');
 
 const positions = ['past','present','future'];
 const state = {
-  lang:'my', birthdate:'', weekday:'', picks:['','',''], birthTime:'', birthplace:'', name:'', extras:false,
-  orientations:[...uprightSpread], pickerSlot:0, deckOpen:false,
-  topic:'general', readingStyle:'traditional', keyDate:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false, animateArt:true,
+  lang:'my', birthdate:'', weekday:'', picks:[], birthTime:'', birthplace:'', name:'', extras:false,
+  orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[],
+  topic:'general', readingStyle:'traditional', keyDate:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false,
   profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', readingStage:'readIntake', opened:false,
   formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
   entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
@@ -246,53 +253,49 @@ function frontArtwork(number, name, orientation) {
   return `<img class="card-face-art" src="${cardFrontPath(number)}" alt="${escape(alt)}" data-orientation="${orientation}">`;
 }
 
-function cardFlip(card) {
-  return `<div class="card-turn"><div class="card-turn-inner">
-    <div class="card-side card-side-back"><img src="${cardBackPath}" alt=""></div>
-    <div class="card-side card-side-front">${frontArtwork(card.number,tr(card.name),card.orientation)}</div>
-  </div></div>`;
+function shuffledDeck() {
+  const ids = deck.map(card => card.number);
+  for (let index = ids.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [ids[index],ids[other]] = [ids[other],ids[index]];
+  }
+  return ids;
 }
 
-function startCardFlip() {
-  const spread = app.querySelector('.spread-grid.is-face-down');
-  if (!spread) return;
-  const ready = Promise.allSettled([...spread.querySelectorAll('img')].map(img => img.decode()));
-  ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (!spread.isConnected || !spread.getBoundingClientRect().width) return;
-    state.animateArt = false;
-    spread.classList.remove('is-face-down');
-  })));
+function resetDraw(limit = state.drawLimit) {
+  Object.assign(state,{picks:[], pickedSlots:[], deckOrder:shuffledDeck(),
+    orientations:[...uprightSpread], drawLimit:limit, formError:''});
 }
 
-function deckPicker() {
-  const active = state.pickerSlot;
-  const unavailable = state.picks.filter((_,index) => index !== active).map(value => Number(asciiDigits(value)));
-  return `<details id="deck-browser" class="deck-browser" ${state.deckOpen ? 'open' : ''}>
-    <summary>${t('browseDeck')}</summary>
-    <div class="deck-picker">
-      <label>${t('pickerPosition')}<select id="picker-position">${positions.map((position,index) => `<option value="${index}" ${index === active ? 'selected' : ''}>${t(position)}</option>`).join('')}</select></label>
-      <div class="deck-grid">${deck.map(card => `<button type="button" class="quiet deck-card" data-deck-number="${card.number}"
-        aria-label="${t('hiddenCard')} ${card.number}"
-        aria-pressed="${Number(asciiDigits(state.picks[active])) === card.number}"
-        ${unavailable.includes(card.number) ? 'disabled' : ''}><span>${card.number}</span></button>`).join('')}</div>
-    </div>
-  </details>`;
+function drawnGallery(ids, orientations, limit) {
+  return `<div class="spread-grid drawn-gallery">${ids.map((number,index) => {
+    const card = orient(getCard(number),orientations[index]);
+    return `<figure>${frontArtwork(number,tr(card.name),card.orientation)}
+      <figcaption class="spread-caption">
+        <small>${t(limit === 1 ? 'singleCard' : positions[index])} · ${tr(orientationLabels[card.orientation])}</small>
+        <strong>${escape(tr(card.name))}</strong>
+        <span lang="${state.lang === 'my' ? 'en' : 'my'}">${escape(local(card.name,state.lang === 'my' ? 'en' : 'my'))}</span>
+        <p>${escape(tr(card.meaning))}</p>
+      </figcaption></figure>`;
+  }).join('')}</div>`;
 }
 
 function drawScreen() {
+  const completed = state.picks.length === state.drawLimit;
   return `<details class="birth-extras intake-draw" ${state.drawOpen ? 'open' : ''}>
-    <summary>${t('optionalDraw')} <span class="optional">· ${t('optional')}</span>${state.picks.some(Boolean) ? ` <span class="optional">· ${state.picks.filter(Boolean).length}/3</span>` : ''}</summary>
+    <summary>${t('blindDraw')} <span class="optional">· ${t('optional')}</span>${state.picks.length ? ` · ${state.picks.length}/${state.drawLimit}` : ''}</summary>
     <div class="intake-deck">
-      <p class="muted">${t('cardsIntro')}</p>
-      <div class="draw-grid">${positions.map((position,index) => `
-        <div class="draw-card"><label><img class="card-back-preview" src="${cardBackPath}" alt="">
-          <span class="position">${t(position)}</span><input inputmode="numeric" maxlength="2" name="${position}" placeholder="1–78" value="${escape(state.picks[index])}" autocomplete="off">
-        </label><label class="orientation-control"><span>${t('orientation')}</span><select name="orientation-${position}" aria-label="${t(position)} · ${t('orientation')}">
-          ${Object.entries(orientationLabels).map(([value,label]) => `<option value="${value}" ${state.orientations[index] === value ? 'selected' : ''}>${tr(label)}</option>`).join('')}
-        </select></label></div>`).join('')}</div>
-      ${deckPicker()}
-      <div class="actions"><button class="quiet" type="button" id="clear-draw">${t('clearDraw')}</button>
-        <button class="quiet" type="button" id="draw">${t('draw')}</button></div>
+      <p class="muted">${t('chooseBlind')}</p>
+      <div class="actions draw-actions">
+        <button class="quiet" type="button" data-draw-limit="1" aria-pressed="${state.drawLimit === 1}">${t('drawOne')}</button>
+        <button class="quiet" type="button" data-draw-limit="3" aria-pressed="${state.drawLimit === 3}">${t('drawThree')}</button>
+        <button class="quiet" type="button" id="shuffle-deck">${t('shuffleDeck')}</button>
+        <button class="quiet" type="button" id="clear-draw" ${state.picks.length ? '' : 'disabled'}>${t('clearDraw')}</button>
+      </div>
+      ${state.picks.length ? drawnGallery(state.picks,state.orientations,state.drawLimit) : ''}
+      ${completed ? '' : `<div class="deck-grid blind-deck">${state.deckOrder.map((_,slot) =>
+        `<button type="button" class="quiet deck-card" data-blind-slot="${slot}"
+          aria-label="${t('hiddenCard')} ${slot + 1}" ${state.pickedSlots.includes(slot) ? 'disabled' : ''}></button>`).join('')}</div>`}
     </div>
   </details>`;
 }
@@ -468,13 +471,13 @@ function enterConsultation(profile, saved = null, intake = {}) {
   const spread = saved?.spread ?? intake.spread ?? null;
   const orientations = saved?.orientations ?? intake.orientations ?? uprightSpread;
   Object.assign(state,{
-    profile, spread, orientations:[...orientations], picks:spread?.map(String) ?? ['','',''],
+    profile, spread, orientations:[...orientations], picks:spread ? [...spread] : [],
     birthdate:profile.birthdate, weekday:profile.weekday == null ? '' : String(profile.weekday),
     birthTime:profile.birthTime ?? '', birthplace:profile.birthplace ?? '', name:profile.name ?? '',
-    topic:profile.topic ?? 'general', readingStyle:profile.readingStyle ?? 'traditional', keyDate:intake.keyDate ?? '', note:intake.note ?? '', drawOpen:Boolean(spread), pickerSlot:0, deckOpen:false,
+    topic:profile.topic ?? 'general', readingStyle:profile.readingStyle ?? 'traditional', keyDate:intake.keyDate ?? '', note:intake.note ?? '', drawOpen:Boolean(spread), drawLimit:spread?.length ?? 3, deckOrder:shuffledDeck(), pickedSlots:[],
     entry:saved ?? createEntry(profile,spread,crypto.randomUUID(),new Date(),orientations),
     turns:[], draft:saved ? '' : state.draft, formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'',
-    activeFocus:null, share:'', storageError:false, systemsOpen:false, artworkOpen:false, animateArt:true,
+    activeFocus:null, share:'', storageError:false, systemsOpen:false, artworkOpen:false,
     checkIn:false, notesOpen:false, checkNote:'', checkStop:'', epoch:state.epoch+1,
   });
   void requestTurn({intent:'opening'});
@@ -489,10 +492,7 @@ function roomTools(ready) {
         `<button type="button" class="system-button" data-system="${id}" ${ready ? '' : 'disabled'} aria-pressed="${state.activeFocus === id}">${tr(label)}</button>`).join('')}</nav>
       ${state.spread ? `<details class="room-art" ${state.artworkOpen ? 'open' : ''}>
         <summary>${t('revealedSpread')}</summary>
-        <div class="spread-grid ${state.animateArt ? 'is-face-down' : ''}">${state.spread.map((number,index) => {
-          const card = orient(getCard(number),state.orientations[index]);
-          return `<figure>${cardFlip(card)}<figcaption class="spread-caption">${t(positions[index])} · ${tr(card.name)} · ${tr(orientationLabels[card.orientation])}</figcaption></figure>`;
-        }).join('')}</div><p class="muted">${t('artCredit')}</p>
+        ${drawnGallery(state.spread,state.orientations,state.spread.length)}<p class="muted">${t('artCredit')}</p>
       </details>` : ''}
       ${state.share ? `<div class="actions">
         <button class="quiet" type="button" data-share="copy">${t('copyCard')}</button>
@@ -530,6 +530,10 @@ function mentorSections(content) {
   return blocks.join('');
 }
 
+function readingBody(content,mode) {
+  return mode === 'overview' ? mentorSections(content) : '<p>' + escape(content) + '</p>';
+}
+
 function canSendMessage() {
   return !state.pending && !state.support && Boolean(state.opened || state.liveError);
 }
@@ -548,9 +552,9 @@ function consultationRoom() {
     </header>
     <section class="room-thread" id="messages" role="log" aria-label="${t('roomLabel')}" aria-live="polite" tabindex="0">
       <div class="thread-inner">
-        ${state.turns.map(turn => `<div class="message ${turn.role}"><span>${turn.role === 'user' ? t('me') : 'Astro Mirror'}</span>${turn.role === 'assistant' ? mentorSections(turn.content) : `<p>${escape(turn.content)}</p>`}</div>`).join('')}
+        ${state.turns.map(turn => `<div class="message ${turn.role}"><span>${turn.role === 'user' ? t('me') : 'Astro Mirror'}</span>${turn.role === 'assistant' && turn.mode === 'overview' ? mentorSections(turn.content) : `<p>${escape(turn.content)}</p>`}</div>`).join('')}
         ${state.pending ? `<p id="live-progress" class="pending reading-progress" role="status" ${state.streaming ? 'hidden' : ''}>${t(state.readingStage)}</p>
-          <div id="live-bubble" class="message assistant" ${state.streaming ? '' : 'hidden'}><span>Astro Mirror</span><div id="live-text">${mentorSections(state.streaming)}</div></div>` : ''}
+          <div id="live-bubble" class="message assistant" ${state.streaming ? '' : 'hidden'}><span>Astro Mirror</span><div id="live-text">${readingBody(state.streaming,state.replyMode)}</div></div>` : ''}
       </div>
     </section>
     <footer class="consult-composer">
@@ -581,7 +585,7 @@ function exitConsultation(reset = false) {
   if (reset) Object.assign(state,{
     birthdate:'', keyDate:'', weekday:'', birthTime:'', birthplace:'', name:'',
     topic:'general', readingStyle:'traditional', note:'', draft:'',
-    picks:['','',''], orientations:[...uprightSpread], pickerSlot:0, deckOpen:false, drawOpen:false, extras:false,
+    picks:[], orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[], drawOpen:false, extras:false,
   });
   render();
   document.querySelector('#step-title')?.focus();
@@ -616,7 +620,6 @@ function render({bottom = false} = {}) {
   else {
     const thread = document.querySelector('#messages');
     thread.scrollTop = bottom ? thread.scrollHeight : scroll;
-    startCardFlip();
   }
 }
 
@@ -666,7 +669,7 @@ function appendDelta(text) {
   const nearBottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
   document.querySelector('#live-bubble').hidden = false;
   document.querySelector('#live-progress').hidden = true;
-  document.querySelector('#live-text').innerHTML = mentorSections(state.streaming);
+  document.querySelector('#live-text').innerHTML = readingBody(state.streaming,state.replyMode);
   if (nearBottom) thread.scrollTop = thread.scrollHeight;
 }
 
@@ -681,6 +684,8 @@ async function requestTurn(input) {
   const controller = new AbortController();
   state.controller = controller;
   state.pending = true;
+  const mode = state.turns.some(turn => turn.role === 'assistant') ? 'followup' : 'overview';
+  state.replyMode = mode;
   state.streaming = '';
   state.readingStage = state.profile.birthdate ? 'readIntake' : 'readUndated';
   state.lastRequest = input;
@@ -696,8 +701,9 @@ async function requestTurn(input) {
   try {
     const response = await fetch('/api/chat',{
       method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.any([controller.signal,AbortSignal.timeout(105000)]),
-      body:JSON.stringify({intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
+      body:JSON.stringify({mode,intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
         profile:state.profile,keyDate:state.keyDate,note:state.note,spread:state.spread,orientations:state.orientations,
+        drawnCards:state.spread ? consultationCards(state.spread,state.orientations) : [],
         turns:state.turns.slice(-30)}),
     });
     let result;
@@ -719,7 +725,7 @@ async function requestTurn(input) {
     }
     if (result?.type !== 'done' || !state.streaming.trim()) throw liveFailure();
     const text = state.streaming.trim();
-    state.turns.push({role:'assistant',content:text});
+    state.turns.push({role:'assistant',content:text,mode});
     state.opened = true;
     state.activeFocus = result.focus ?? state.activeFocus;
     if (result.share) state.share = result.share;
@@ -808,29 +814,28 @@ app.addEventListener('click', event => {
     render();
     document.querySelector(state.checkIn ? '#check-note' : '#start-check')?.focus();
   }
-  if (button.id === 'clear-draw') {
-    state.picks = ['','',''];
-    state.orientations = [...uprightSpread];
-    state.pickerSlot = 0;
+  if (button.dataset.drawLimit || button.id === 'shuffle-deck' || button.id === 'clear-draw') {
+    const selector = button.dataset.drawLimit ? '[data-draw-limit="' + button.dataset.drawLimit + '"]' : '#shuffle-deck';
+    resetDraw(Number(button.dataset.drawLimit) || state.drawLimit);
+    state.drawOpen = true;
+    render();
+    document.querySelector(selector)?.focus({preventScroll:true});
+  }
+  if (button.dataset.blindSlot !== undefined) {
+    const slot = Number(button.dataset.blindSlot);
+    if (!state.deckOrder[slot] || state.pickedSlots.includes(slot) || state.picks.length >= state.drawLimit) return;
+    const index = state.picks.length;
+    const scrollTop = button.closest('.blind-deck')?.scrollTop ?? 0;
+    state.pickedSlots.push(slot);
+    state.picks.push(state.deckOrder[slot]);
+    state.orientations[index] = Math.random() < .5 ? 'upright' : 'reversed';
+    state.drawOpen = true;
     state.formError = '';
     render();
-    document.querySelector('#clear-draw')?.focus({preventScroll:true});
-  }
-  if (button.id === 'draw') {
-    const pool = Array.from({length:78},(_,index) => index+1);
-    state.picks = positions.map(() => String(pool.splice(Math.floor(Math.random() * pool.length),1)[0]));
-    state.formError = '';
-    render({bottom:true});
-    document.querySelector('#draw')?.focus({preventScroll:true});
-  }
-  if (button.dataset.deckNumber) {
-    state.picks[state.pickerSlot] = button.dataset.deckNumber;
-    const empty = state.picks.findIndex(value => !value);
-    if (empty >= 0) state.pickerSlot = empty;
-    state.deckOpen = true;
-    state.formError = '';
-    render({bottom:true});
-    document.querySelector('#picker-position')?.focus({preventScroll:true});
+    const grid = app.querySelector('.blind-deck');
+    if (grid) grid.scrollTop = scrollTop;
+    const next = app.querySelector('[data-blind-slot="' + (slot + 1) + '"]:not(:disabled)') ?? app.querySelector('#shuffle-deck');
+    next?.focus({preventScroll:true});
   }
 });
 
@@ -846,8 +851,6 @@ app.addEventListener('input', event => {
     state.birthTime = input.value;
   }
   if (['weekday','birthplace','name','keyDate','note'].includes(input.id)) state[input.id] = input.value;
-  const position = positions.indexOf(input.name);
-  if (position >= 0) state.picks[position] = input.value;
   if (input.id === 'message') state.draft = input.value;
   if (input.id === 'check-note') state.checkNote = input.value;
 });
@@ -855,14 +858,6 @@ app.addEventListener('input', event => {
 app.addEventListener('change', event => {
   const input = event.target;
   if (['topic','readingStyle'].includes(input.name)) state[input.name] = input.value;
-  if (input.id === 'picker-position') {
-    state.pickerSlot = Number(input.value);
-    render();
-    document.querySelector('#picker-position')?.focus({preventScroll:true});
-  }
-  if (input.name?.startsWith('orientation-')) {
-    state.orientations[positions.indexOf(input.name.slice('orientation-'.length))] = input.value;
-  }
   if (input.id !== 'stop-date' || !validStopDate(input.value)) return;
   if (state.checkIn) {
     state.checkStop = input.value;
@@ -876,15 +871,12 @@ app.addEventListener('toggle', event => {
   if (!event.target.isConnected) return;
   if (event.target.classList.contains('birth-extras')) state.extras = event.target.open;
   if (event.target.classList.contains('consult-notes')) state.notesOpen = event.target.open;
-  if (event.target.id === 'deck-browser') state.deckOpen = event.target.open;
   if (event.target.classList.contains('intake-draw')) state.drawOpen = event.target.open;
   if (event.target.classList.contains('systems-drawer')) {
     state.systemsOpen = event.target.open;
-    if (state.systemsOpen) startCardFlip();
   }
   if (event.target.classList.contains('room-art')) {
     state.artworkOpen = event.target.open;
-    if (state.artworkOpen) startCardFlip();
   }
 },true);
 
@@ -921,11 +913,11 @@ app.addEventListener('submit', event => {
     const profile = getProfile({birthdate,birthTime,weekday:rawWeekday === '' ? null : Number(rawWeekday),
       birthplace:String(data.get('birthplace')),name:String(data.get('name')),topic:data.get('topic') ?? state.topic,readingStyle:data.get('readingStyle')},{allowUndated:true});
     if (!profile) return showError('badExtras','#birthplace');
-    const picks = positions.map(position => asciiDigits(String(data.get(position)).trim()));
-    const spread = picks.every(value => /^\d{1,2}$/.test(value)) ? getSpread(picks.map(Number)) : null;
-    if (picks.some(Boolean) && !spread) return showError('badCards','input[name="past"]');
-    const orientations = getOrientations(positions.map(position => data.get('orientation-' + position)));
-    return enterConsultation(profile,null,{spread,orientations,keyDate,note:state.note.trim()});
+    const spread = getConsultationDraw(state.picks);
+    if (state.picks.length && (!spread || state.picks.length !== state.drawLimit)) {
+      return showError('drawIncomplete','#shuffle-deck');
+    }
+    return enterConsultation(profile,null,{spread,orientations:[...state.orientations],keyDate,note:state.note.trim()});
   }
   if (event.target.id === 'check-form') {
     const note = shortText(String(data.get('note') ?? ''),360);

@@ -458,3 +458,22 @@ body.in-consultation { overflow:hidden; background:var(--bg-purple); }
   font-weight:700;
 }
 .weekday-badge:empty { display:none; }
+
+.draw-actions { justify-content:flex-start; margin-block:.65rem; gap:.4rem; }
+.draw-actions button[aria-pressed="true"] { border-color:var(--accent-gold); color:var(--accent-gold); }
+.blind-deck {
+  grid-template-columns:repeat(auto-fill,minmax(44px,1fr));
+  max-height:17rem;
+  overflow:auto;
+  padding:.25rem;
+  margin-top:.75rem;
+}
+.blind-deck .deck-card { min-height:55px; aspect-ratio:3/4; }
+.blind-deck .deck-card:disabled { opacity:.35; background:none; }
+.drawn-gallery { margin-block:.8rem; align-items:start; }
+.drawn-gallery figure { margin:0; min-width:0; text-align:center; }
+.drawn-gallery .card-face-art { width:min(100%,7.5rem); border-radius:.3rem; }
+.drawn-gallery .spread-caption { display:grid; gap:.18rem; margin-top:.45rem; }
+.drawn-gallery strong { color:var(--accent-gold); }
+.drawn-gallery small,.drawn-gallery span { color:var(--text-secondary); }
+.drawn-gallery p { line-height:1.55; margin:0; overflow-wrap:anywhere; }
