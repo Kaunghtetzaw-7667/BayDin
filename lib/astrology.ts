@@ -60,13 +60,16 @@ const lunar = new Intl.DateTimeFormat('en-u-ca-chinese-nu-latn', {
 });
 
 export function parseBirthdate(text: string, now = new Date()) {
-  const result = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(asciiDigits(text.trim()));
-  if (!result) return null;
-  const [, d, m, y] = result;
-  const [day, month, year] = [Number(d), Number(m), Number(y)];
+  const input = asciiDigits(text.trim());
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input);
+  const dayFirst = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(input);
+  if (!iso && !dayFirst) return null;
+  const [,yearText,monthText,dayText] = iso ?? ['',dayFirst![3],dayFirst![2],dayFirst![1]];
+  const [year, month, day] = [Number(yearText), Number(monthText), Number(dayText)];
   const date = new Date(Date.UTC(year, month - 1, day));
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  if (year < MIN_YEAR || date.getTime() > today || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (year < MIN_YEAR || date.getTime() > today || date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return date;
 }
 

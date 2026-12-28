@@ -39,6 +39,19 @@ export function getMahaBote(birthdate: Date) {
   return {year, weekdayCode, weekday:weekdayNames[weekdayCode], remainder, difference, quotient, house:houses[remainder]};
 }
 
+export function verifiedBirthMetadata(date: Date) {
+  const result = getMahaBote(date);
+  return {
+    isoDate:date.toISOString().slice(0,10),
+    gregorianWeekdayIndex:date.getUTCDay(),
+    weekday:result.weekday,
+    mahaBote:{
+      myanmarYear:result.year, weekdayCode:result.weekdayCode, remainder:result.remainder,
+      placement:result.house, isAdhipati:result.remainder === 3,
+    },
+  };
+}
+
 export function mahaBoteExplanation(result: ReturnType<typeof getMahaBote>, lang: Lang) {
   const {year, weekday, weekdayCode, remainder, difference, quotient, house} = result;
   const text = (number: number) => lang === 'my'
