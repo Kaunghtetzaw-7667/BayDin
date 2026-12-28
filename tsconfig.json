@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "noCheck": true
+  },
+  "include": [
+    "api/**/*.ts",
+    "lib/**/*.ts"
+  ]
+}
