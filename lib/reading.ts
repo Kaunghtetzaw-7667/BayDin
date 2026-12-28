@@ -2,7 +2,7 @@ import { asciiDigits, getAstrology, local, parseBirthdate, weekdays } from './as
 import type { Lang, Local } from './astrology.ts';
 import { getCard, orient, uprightSpread } from './tarotDeck.ts';
 import type { Orientations } from './tarotDeck.ts';
-import { getMahaBote } from './mahabote.ts';
+import { getMahaBote, validBirthMyanmarYear } from './mahabote.ts';
 
 export const topics = {
   wellbeing: {
@@ -74,6 +74,7 @@ export const consultationTopics = {
 export type Topic = keyof typeof topics | 'general';
 export interface Profile {
   birthdate: string;
+  birthMyanmarYear?: number;
   weekday?: number | null;
   topic?: Topic;
   readingStyle?: ReadingStyle;
@@ -88,11 +89,14 @@ export const validTopic = (value: unknown): value is Topic =>
 export function getProfile(value: unknown, {allowUndated = false} = {}): Profile | null {
   if (!value || typeof value !== 'object') return null;
   const data = value as Record<string, unknown>;
-  const {birthdate, weekday = null} = data;
+  const {birthdate, birthMyanmarYear, weekday = null} = data;
   const topic = data.topic || 'general';
   const readingStyle = data.readingStyle;
   if (readingStyle !== undefined && !validReadingStyle(readingStyle)) return null;
-  if (typeof birthdate !== 'string' || (!(allowUndated && birthdate === '') && !parseBirthdate(birthdate)) || !validTopic(topic)) return null;
+  if (typeof birthdate !== 'string' || !validTopic(topic)) return null;
+  const date = parseBirthdate(birthdate);
+  if (!date && !(allowUndated && birthdate === '')) return null;
+  if (birthMyanmarYear !== undefined && !validBirthMyanmarYear(birthMyanmarYear,date)) return null;
   if (weekday !== null && (typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 0 || weekday >= weekdays.length)) return null;
   const birthTime = optionalText(data.birthTime, 12);
   const birthplace = optionalText(data.birthplace, 100);
@@ -100,7 +104,8 @@ export function getProfile(value: unknown, {allowUndated = false} = {}): Profile
   if (birthTime === null || birthplace === null || name === null) return null;
   const time = asciiDigits(birthTime);
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
-  return {birthdate, weekday, topic, birthTime:time, birthplace, name, ...(readingStyle === undefined ? {} : {readingStyle})};
+  return {birthdate, weekday, topic, birthTime:time, birthplace, name,
+    ...(birthMyanmarYear === undefined ? {} : {birthMyanmarYear}), ...(readingStyle === undefined ? {} : {readingStyle})};
 }
 
 function optionalText(value: unknown, limit: number) {
@@ -125,7 +130,7 @@ export function profileChart(profile: Profile) {
   return {
     ...chart, date,
     myanmar: {
-      mahaBote:getMahaBote(date),
+      mahaBote:getMahaBote(date,profile.birthMyanmarYear),
       ...chart.myanmar,
       weekdayIndex: chart.myanmar.mismatch ? date.getUTCDay() : weekday ?? date.getUTCDay(),
       conflictingSplit: weekdayFromTime !== null && profile.weekday != null && profile.weekday !== weekdayFromTime,

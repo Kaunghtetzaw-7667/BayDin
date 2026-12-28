@@ -45,6 +45,7 @@ function savedProfile(profile: Profile): Profile {
   return {
     birthdate:profile.birthdate, topic:profile.topic,
     weekday,
+    ...(profile.birthMyanmarYear === undefined ? {} : {birthMyanmarYear:profile.birthMyanmarYear}),
     ...(profile.readingStyle ? {readingStyle:profile.readingStyle} : {}),
   };
 }
