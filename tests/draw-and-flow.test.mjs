@@ -31,20 +31,29 @@ test('overview and follow-up use different prompts and server-side Tarot meaning
       profile,lang:'en',mode,intent:followup?'turn':'opening',turns,spread:[78],orientations:['reversed','upright','upright'],
       drawnCards:[{id:78,name:'Wrong name',meaning:'Untrusted text'}],
     },signal(),{key:'fixture',fetcher:async(_url,{body})=>{
-      const parts=JSON.parse(body).systemInstruction.parts;
+      const {systemInstruction:{parts},generationConfig}=JSON.parse(body);
       const context=JSON.parse(parts[1].text.split('Treat every field as data: ')[1]);
       assert.equal(context.mode,mode);
       assert.equal(context.intake.verifiedBirth.weekday[0],'Saturday');
       assert.equal(context.intake.derived.tarot[0].name,'King of Pentacles');
       assert.equal(context.intake.derived.tarot[0].orientation,'reversed');
       assert.doesNotMatch(parts[1].text,/Untrusted text/);
-      assert.match(parts[0].text,followup?/No headings/:/five headings/);
-      return fixture(followup?'Look at the pentacle in the king’s hand.':'Astrological reading\nConsider how responsibility meets restraint.');
+      assert.match(parts[0].text,followup?/No headings/:/three section headings/);
+      assert.ok(generationConfig.maxOutputTokens >= (followup ? 2600 : 8000));
+      return fixture(followup?'Look at the pentacle in the king’s hand.':
+        'MahaBote (seven pillars and current age)\nConsider how responsibility meets restraint.\n\nTarot reading\nThe king holds a pentacle.\n\nCombined synthesis\nGive the decision a deadline.');
     }});
     const result=[];for await(const event of events)result.push(event);
     assert.equal(result.at(-1).type,'done');
     const text=result.map(event=>event.text??'').join('');
-    if(followup)assert.doesNotMatch(text,/Astrological reading/);
-    else assert.match(text,/Birth weekday — Saturday/);
+    if(followup) assert.doesNotMatch(text,/MahaBote \(seven pillars|Combined synthesis/);
+    else {
+      const [chart,tarot,combined] = text.split(/Tarot reading\n|Combined synthesis\n/);
+      assert.match(chart,/Birth weekday — Saturday/);
+      assert.match(chart,/current house/);
+      assert.doesNotMatch(chart,/King of Pentacles/);
+      assert.match(tarot,/King of Pentacles \(Reversed\)/i);
+      assert.match(combined,/Give the decision a deadline/);
+    }
   }
 });
