@@ -1,5 +1,6 @@
-import { asciiDigits, local } from '../astrology.ts';
+import { local } from '../astrology.ts';
 import type { Lang } from '../astrology.ts';
+import { verifiedBirthMetadata } from '../mahabote.ts';
 import { detectSystem, detailLabels, makeDetails, validFocus } from '../details.ts';
 import type { Focus } from '../details.ts';
 import { getProfile, getSpread, makeReading, profileChart, readingStyles, consultationTopics, validKeyDate } from '../reading.ts';
@@ -161,19 +162,20 @@ export async function startLiveConsultation(
     : intent === 'turn' ? requestedFocus(turns.at(-1)!.content,previous) : null;
   const t = (labels: Parameters<typeof local>[0]) => local(labels,lang);
   const chart = profile.birthdate ? profileChart(profile) : null;
+  const verifiedBirth = chart ? verifiedBirthMetadata(chart.date) : null;
   const picked = spread?.map((number,index) => {
     const card = orient(getCard(number)!,orientations[index]);
     return {position:['Past','Present','Future'][index], name:t(card.name), meaning:t(card.meaning),
       orientation:t(orientationLabels[card.orientation])};
   }) ?? null;
   const context = {
-    birthdate:profile.birthdate ? asciiDigits(profile.birthdate) : null, keyDate:keyDate || null, selectedWeekday:profile.weekday == null ? null : profile.weekday,
+    birthdate:verifiedBirth?.isoDate ?? null, keyDate:keyDate || null, verifiedBirth,
     localBirthTime:profile.birthTime || null, birthPlace:profile.birthplace || null,
     preferredName:profile.name || null, topic:t(consultationTopics[profile.topic ?? 'general']),
     readingStyle:profile.readingStyle ? t(readingStyles[profile.readingStyle]) : null,
     derived:{...(chart ? {
-      myanmar:{weekday:t(chart.myanmar.weekday),element:t(chart.myanmar.element),planet:t(chart.myanmar.planet),
-        house:t(chart.myanmar.mahaBote.house), myanmarEra:chart.myanmar.mahaBote.year},
+      myanmar:{weekday:t(verifiedBirth!.weekday),element:t(chart.myanmar.element),planet:t(chart.myanmar.planet),
+        house:t(verifiedBirth!.mahaBote.placement), myanmarEra:verifiedBirth!.mahaBote.myanmarYear},
       western:{sign:t(chart.western.sign),element:t(chart.western.elementName),modality:t(chart.western.modality),ruler:t(chart.western.ruler)},
       chinese:{animal:t(chart.chinese.animal),element:t(chart.chinese.element),polarity:t(chart.chinese.polarity),lunarYear:chart.chinese.year},
     } : {}),tarot:picked,
@@ -210,7 +212,8 @@ export async function startLiveConsultation(
   const method = !focus && profile.readingStyle ? preferences[profile.readingStyle] : '';
   const coverage = chart ? '' : 'No birth date was supplied. This overrides any instruction to use chart facts. In the astrology section, briefly state that no birth chart is available and, if present, use only the actual selected Tarot cards as reflection. Never use the key date as a birth date. Continue all five headings with grounded discussion.';
 
-  const instructions = [persona,'Headings in the requested language:',...headings[lang],directive,method,coverage].filter(Boolean).join('\n');
+  const authority = verifiedBirth ? 'verifiedBirth is authoritative for the Gregorian weekday and MahaBote placement. Do not recalculate, infer, or contradict either value, even if the intake or earlier messages disagree. A Wednesday planet period does not change the Gregorian weekday. The server prints the exact weekday and placement under the first heading; interpret their meaning without repeating the weekday or placement names.' : '';
+  const instructions = [persona,'Headings in the requested language:',...headings[lang],directive,method,coverage,authority].filter(Boolean).join('\n');
   const intakeTurn: Turn = {role:'user',content: note.trim()
     ? 'My intake note: ' + note.trim()
     : 'I would like to begin this consultation.'};
@@ -240,12 +243,22 @@ export async function startLiveConsultation(
   return (async function* (): AsyncGenerator<StreamEvent> {
     let buffer = '';
     let sent = false;
+    let birthFactsShown = false;
+    function formatUnit(unit: string) {
+      const text = cleanUnit(unit);
+      if (!verifiedBirth || birthFactsShown || text.trim() !== headings[lang][0]) return text;
+      birthFactsShown = true;
+      const weekday = t(verifiedBirth.weekday);
+      const placement = t(verifiedBirth.mahaBote.placement);
+      const facts = lang === 'my' ? `မွေးနေ့နံ — ${weekday}။ မဟာဘုတ် — ${placement} အိမ်။` : `Birth weekday — ${weekday}. MahaBote — ${placement} house.`;
+      return text.trimEnd() + '\n' + facts + '\n';
+    }
     for await (const delta of providerDeltas(response.body!)) {
       const {pieces,rest} = nextUnits(buffer + delta);
       buffer = rest;
       if (buffer.length > 16000) throw new LiveError('STREAM_FAILED',502);
       for (const piece of pieces) {
-        const text = cleanUnit(piece);
+        const text = formatUnit(piece);
         if (text) {
           sent ||= Boolean(text.trim());
           yield {type:'delta',text};
@@ -253,7 +266,7 @@ export async function startLiveConsultation(
       }
     }
     for (const piece of nextUnits(buffer,true).pieces) {
-      const text = cleanUnit(piece);
+      const text = formatUnit(piece);
       if (text) {
         sent ||= Boolean(text.trim());
         yield {type:'delta',text};
