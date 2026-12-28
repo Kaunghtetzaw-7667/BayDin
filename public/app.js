@@ -1,4 +1,5 @@
 import { asciiDigits, local, weekdays, parseBirthdate } from '/lib/astrology.js';
+import { verifiedBirthMetadata } from '/lib/mahabote.js';
 import { getProfile, getSpread, consultationTopics, readingStyles, validKeyDate } from '/lib/reading.js';
 import { focusNames, validFocus } from '/lib/details.js';
 import { deck, getCard, getOrientations, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
@@ -91,7 +92,9 @@ const copy = {
   crossTension:['Cross-system Tension','ဆန့်ကျင်/ကွဲလွဲနေတဲ့ အချက်များ'],
   verdict:['Final Verdict','နောက်ဆုံး သုံးသပ်ချက်'],
   continue:['Continue to tarot','ကတ်ဆက်ရွေးရန်'],
-  badBirth:['Enter a valid birth date from 1901 through today in DD/MM/YYYY format.','၁၉၀၁ ခုနှစ်မှ ယနေ့အထိ မွေးနေ့ကို DD/MM/YYYY ပုံစံနဲ့ မှန်ကန်စွာ ဖြည့်ပါ။'],
+  birthFormats:['DD/MM/YYYY or YYYY-MM-DD. Slash dates are day first.','DD/MM/YYYY သို့မဟုတ် YYYY-MM-DD။ / ခံရေးရင် ရက်ကို အရင်ရေးပါ။'],
+  verifiedWeekday:['Birth weekday','မွေးနေ့နံ'],
+  badBirth:['Enter a valid birth date from 1901 through today in DD/MM/YYYY or YYYY-MM-DD format.','၁၉၀၁ ခုနှစ်မှ ယနေ့အထိ မွေးနေ့ကို DD/MM/YYYY သို့မဟုတ် YYYY-MM-DD ပုံစံနဲ့ မှန်ကန်စွာ ဖြည့်ပါ။'],
 
   cardsTitle:['Draw three cards','တားရော့ကတ် သုံးချပ်ရွေးပါ'],
   cardsIntro:['Enter a number from 1 to 78 for each position. Use each number only once.','နေရာတစ်ခုစီအတွက် ၁ မှ ၇၈ အထိ နံပါတ် တစ်ခုစီထည့်ပါ။ နံပါတ် မထပ်ပါစေနဲ့။'],
@@ -187,6 +190,11 @@ function setupChips(name, choices) {
   </fieldset>`;
 }
 
+function birthWeekdayLabel(value) {
+  const date = parseBirthdate(value);
+  return date ? t('verifiedWeekday') + ' · ' + tr(verifiedBirthMetadata(date).weekday) : '';
+}
+
 function startScreen() {
   return `<section class="panel">
     <header class="panel-head"><span class="panel-icon" aria-hidden="true">☉</span><div>
@@ -197,7 +205,12 @@ function startScreen() {
       ${setupChips('readingStyle',readingStyles)}
       <p class="muted setup-date-note">${t('dateOptional')}</p>
       <div class="fields">
-        <label>${t('birth')} <small class="optional">· ${t('optional')}</small><input id="birthdate" name="birthdate" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" value="${escape(state.birthdate)}" autocomplete="off"></label>
+        <div class="birth-date-field">
+          <label for="birthdate">${t('birth')} <small class="optional">· ${t('optional')}</small></label>
+          <input id="birthdate" name="birthdate" maxlength="10" placeholder="DD/MM/YYYY" value="${escape(state.birthdate)}" autocomplete="off" aria-describedby="birth-formats birth-weekday">
+          <small class="muted" id="birth-formats">${t('birthFormats')}</small>
+          <output class="weekday-badge" id="birth-weekday" for="birthdate" aria-live="polite">${escape(birthWeekdayLabel(state.birthdate))}</output>
+        </div>
         <label>${t('keyDate')} <small class="optional">· ${t('optional')}</small><input type="date" id="keyDate" name="keyDate" value="${escape(state.keyDate)}"></label>
       </div>
       <details class="birth-extras" ${state.extras ? 'open' : ''}>
@@ -824,9 +837,8 @@ app.addEventListener('click', event => {
 app.addEventListener('input', event => {
   const input = event.target;
   if (input.id === 'birthdate') {
-    const typed = asciiDigits(input.value);
-    if (/^\d{5,8}$/.test(typed)) input.value = typed.slice(0,2) + '/' + typed.slice(2,4) + '/' + typed.slice(4);
     state.birthdate = input.value;
+    document.querySelector('#birth-weekday').textContent = birthWeekdayLabel(input.value);
   }
   if (input.id === 'birthTime') {
     const typed = asciiDigits(input.value);
@@ -897,10 +909,12 @@ app.addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(event.target);
   if (event.target.id === 'birth-form') {
-    const birthdate = String(data.get('birthdate')).trim();
+    const enteredBirthdate = String(data.get('birthdate')).trim();
+    const date = enteredBirthdate ? parseBirthdate(enteredBirthdate) : null;
+    const birthdate = date ? verifiedBirthMetadata(date).isoDate : '';
     const keyDate = String(data.get('keyDate') ?? '');
     if (!validKeyDate(keyDate)) return showError('badKeyDate','#keyDate');
-    if (birthdate && !parseBirthdate(birthdate)) return showError('badBirth','#birthdate');
+    if (enteredBirthdate && !date) return showError('badBirth','#birthdate');
     const rawWeekday = String(data.get('weekday'));
     const birthTime = String(data.get('birthTime'));
     if (!getProfile({birthdate,birthTime},{allowUndated:true})) return showError('badTime','#birthTime');

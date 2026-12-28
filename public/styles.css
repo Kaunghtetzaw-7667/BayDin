@@ -447,3 +447,14 @@ body.in-consultation { overflow:hidden; background:var(--bg-purple); }
   .nav-actions > * { justify-content:center; min-height:2.5rem; padding-inline:.15rem; font-size:clamp(.65rem,2.75vw,.82rem); }
   .nav .history-open { min-height:2.5rem; padding-inline:.15rem; font-size:clamp(.65rem,2.75vw,.82rem); }
 }
+.birth-date-field { display:grid; align-content:start; gap:.25rem; }
+.weekday-badge:not(:empty) {
+  justify-self:start;
+  border:1px solid var(--border-gold);
+  border-radius:99px;
+  padding:.18rem .55rem;
+  color:var(--accent-gold);
+  font-size:.78rem;
+  font-weight:700;
+}
+.weekday-badge:empty { display:none; }
