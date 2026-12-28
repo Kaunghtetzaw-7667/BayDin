@@ -1,5 +1,5 @@
 import { asciiDigits, local, weekdays, parseBirthdate } from '/lib/astrology.js';
-import { verifiedBirthMetadata } from '/lib/mahabote.js';
+import { consultationOverviewHeadings, validBirthMyanmarYear, verifiedBirthMetadata } from '/lib/mahabote.js';
 import { getProfile, consultationTopics, readingStyles, validKeyDate } from '/lib/reading.js';
 import { focusNames, validFocus } from '/lib/details.js';
 import { consultationCards, deck, getCard, getConsultationDraw, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
@@ -13,6 +13,8 @@ const copy = {
   readingStyle:['Reading style','ဖတ်ချက်ပုံစံ'],
   keyDate:['Key date','အရေးပါတဲ့ရက်'],
   badKeyDate:['Enter a valid key date.','အရေးပါတဲ့ရက်ကို မှန်ကန်စွာ ဖြည့်ပါ။'],
+  birthMyanmarYear:['Myanmar birth year (if known)','မြန်မာမွေးသက္ကရာဇ် (သိမှ ဖြည့်ပါ)'],
+  badMyanmarYear:['Enter a birth date and a Myanmar birth year within one year of the calculated year.','မွေးရက်ကို ဖြည့်ပြီး တွက်ထားတဲ့ မြန်မာသက္ကရာဇ်နဲ့ တစ်နှစ်အတွင်း ကွာတဲ့ မြန်မာမွေးသက္ကရာဇ်ကို ထည့်ပါ။'],
   dateOptional:['You can start without dates. A birth date adds a birth chart.','ရက်စွဲတွေ မဖြည့်ဘဲ စလို့ရပါတယ်။ မွေးသက္ကရာဇ်ထည့်ရင် မွေးဇာတာပါ တွက်ပေးပါတယ်။'],
   intakePrivacy:['Your intake and messages are sent to the configured AI provider. Leave out details you prefer to keep private.','ဖြည့်ထားတဲ့ အချက်အလက်နဲ့ ဆွေးနွေးစာတွေကို ချိတ်ဆက်ထားတဲ့ AI ဝန်ဆောင်မှုဆီ ပို့ပါတယ်။ သီးသန့်ထားချင်တဲ့ အချက်တွေ ချန်ထားနိုင်ပါတယ်။'],
   intakeNote:['What’s on your mind?','လောလောဆယ် စိတ်ထဲမှာ ဘာရှိနေလဲ။'],
@@ -180,7 +182,7 @@ const positions = ['past','present','future'];
 const state = {
   lang:'my', birthdate:'', weekday:'', picks:[], birthTime:'', birthplace:'', name:'', extras:false,
   orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[],
-  topic:'general', readingStyle:'traditional', keyDate:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false,
+  topic:'general', readingStyle:'traditional', keyDate:'', birthMyanmarYear:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false,
   profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', readingStage:'readIntake', opened:false,
   formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
   entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
@@ -224,6 +226,7 @@ function startScreen() {
         <summary>${t('birthDetails')} <span class="optional">· ${t('optional')}</span></summary>
         <div class="fields">
         <label>${t('birthTime')}<input id="birthTime" name="birthTime" inputmode="numeric" maxlength="5" placeholder="HH:MM" value="${escape(state.birthTime)}" autocomplete="off"></label>
+        <label>${t('birthMyanmarYear')}<input id="birthMyanmarYear" name="birthMyanmarYear" inputmode="numeric" maxlength="4" value="${escape(state.birthMyanmarYear)}" autocomplete="off"></label>
         <label>${t('weekday')}
           <select id="weekday" name="weekday"><option value="">${t('auto')}</option>${weekdays.map((day, i) => `<option value="${i}" ${state.weekday === String(i) ? 'selected' : ''}>${tr(day[1])}</option>`).join('')}</select>
         </label>
@@ -473,6 +476,7 @@ function enterConsultation(profile, saved = null, intake = {}) {
   Object.assign(state,{
     profile, spread, orientations:[...orientations], picks:spread ? [...spread] : [],
     birthdate:profile.birthdate, weekday:profile.weekday == null ? '' : String(profile.weekday),
+    birthMyanmarYear:profile.birthMyanmarYear == null ? '' : String(profile.birthMyanmarYear),
     birthTime:profile.birthTime ?? '', birthplace:profile.birthplace ?? '', name:profile.name ?? '',
     topic:profile.topic ?? 'general', readingStyle:profile.readingStyle ?? 'traditional', keyDate:intake.keyDate ?? '', note:intake.note ?? '', drawOpen:Boolean(spread), drawLimit:spread?.length ?? 3, deckOrder:shuffledDeck(), pickedSlots:[],
     entry:saved ?? createEntry(profile,spread,crypto.randomUUID(),new Date(),orientations),
@@ -503,6 +507,7 @@ function roomTools(ready) {
 }
 
 const readingHeadings = new Set([
+  ...consultationOverviewHeadings.my, ...consultationOverviewHeadings.en,
   'ဗေဒင်အရ မြင်ရတဲ့ အချက်','စိတ်ပညာရှုထောင့်','လုပ်သင့်တာ','စိုးရိမ်ရတဲ့ အချက်','ရှောင်ရမယ့် အရာ',
   'Astrological reading','Psychological perspective','What to do now','What to watch for','What to avoid',
 ]);
@@ -583,7 +588,7 @@ function exitConsultation(reset = false) {
     epoch:state.epoch+1,
   });
   if (reset) Object.assign(state,{
-    birthdate:'', keyDate:'', weekday:'', birthTime:'', birthplace:'', name:'',
+    birthdate:'', keyDate:'', birthMyanmarYear:'', weekday:'', birthTime:'', birthplace:'', name:'',
     topic:'general', readingStyle:'traditional', note:'', draft:'',
     picks:[], orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[], drawOpen:false, extras:false,
   });
@@ -850,7 +855,7 @@ app.addEventListener('input', event => {
     if (/^\d{3,4}$/.test(typed)) input.value = typed.slice(0,2) + ':' + typed.slice(2);
     state.birthTime = input.value;
   }
-  if (['weekday','birthplace','name','keyDate','note'].includes(input.id)) state[input.id] = input.value;
+  if (['weekday','birthplace','name','keyDate','birthMyanmarYear','note'].includes(input.id)) state[input.id] = input.value;
   if (input.id === 'message') state.draft = input.value;
   if (input.id === 'check-note') state.checkNote = input.value;
 });
@@ -907,10 +912,15 @@ app.addEventListener('submit', event => {
     const keyDate = String(data.get('keyDate') ?? '');
     if (!validKeyDate(keyDate)) return showError('badKeyDate','#keyDate');
     if (enteredBirthdate && !date) return showError('badBirth','#birthdate');
+    const enteredYear = asciiDigits(String(data.get('birthMyanmarYear') ?? '').trim());
+    const birthMyanmarYear = enteredYear ? Number(enteredYear) : undefined;
+    if (enteredYear && (!/^\d{4}$/.test(enteredYear) || !validBirthMyanmarYear(birthMyanmarYear,date))) {
+      return showError('badMyanmarYear','#birthMyanmarYear');
+    }
     const rawWeekday = String(data.get('weekday'));
     const birthTime = String(data.get('birthTime'));
     if (!getProfile({birthdate,birthTime},{allowUndated:true})) return showError('badTime','#birthTime');
-    const profile = getProfile({birthdate,birthTime,weekday:rawWeekday === '' ? null : Number(rawWeekday),
+    const profile = getProfile({birthdate,birthMyanmarYear,birthTime,weekday:rawWeekday === '' ? null : Number(rawWeekday),
       birthplace:String(data.get('birthplace')),name:String(data.get('name')),topic:data.get('topic') ?? state.topic,readingStyle:data.get('readingStyle')},{allowUndated:true});
     if (!profile) return showError('badExtras','#birthplace');
     const spread = getConsultationDraw(state.picks);
