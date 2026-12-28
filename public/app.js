@@ -1,11 +1,18 @@
 import { asciiDigits, local, weekdays, parseBirthdate } from '/lib/astrology.js';
-import { getProfile, getSpread, topics, generalTopic } from '/lib/reading.js';
+import { getProfile, getSpread, consultationTopics, readingStyles, validKeyDate } from '/lib/reading.js';
 import { focusNames, validFocus } from '/lib/details.js';
 import { deck, getCard, getOrientations, orient, orientationLabels, uprightSpread } from '/lib/tarotDeck.js';
 import { mergeFacts, differences, mentorTakeaway, shortText } from '/lib/product.js';
 import { createEntry, updateSnapshot, addCheckIn, readEntry, listEntries, writeEntry, validStopDate } from '/lib/history.js';
 
 const copy = {
+  home:['Home','ပင်မစာမျက်နှာ'],
+  newSession:['New Session','ဆွေးနွေးမှုအသစ်'],
+  category:['Topic','ဆွေးနွေးမယ့်အကြောင်းအရာ'],
+  readingStyle:['Reading style','ဖတ်ချက်ပုံစံ'],
+  keyDate:['Key date','အရေးပါတဲ့ရက်'],
+  badKeyDate:['Enter a valid key date.','အရေးပါတဲ့ရက်ကို မှန်ကန်စွာ ဖြည့်ပါ။'],
+  dateOptional:['You can start without dates. A birth date adds a birth chart.','ရက်စွဲတွေ မဖြည့်ဘဲ စလို့ရပါတယ်။ မွေးသက္ကရာဇ်ထည့်ရင် မွေးဇာတာပါ တွက်ပေးပါတယ်။'],
   intakePrivacy:['Your intake and messages are sent to the configured AI provider. Leave out details you prefer to keep private.','ဖြည့်ထားတဲ့ အချက်အလက်နဲ့ ဆွေးနွေးစာတွေကို ချိတ်ဆက်ထားတဲ့ AI ဝန်ဆောင်မှုဆီ ပို့ပါတယ်။ သီးသန့်ထားချင်တဲ့ အချက်တွေ ချန်ထားနိုင်ပါတယ်။'],
   intakeNote:['What’s on your mind?','လောလောဆယ် စိတ်ထဲမှာ ဘာရှိနေလဲ။'],
   noteHint:['A sentence or two about the situation is enough.','လက်ရှိ အခြေအနေကို စာကြောင်းတစ်ကြောင်း၊ နှစ်ကြောင်းလောက် ရေးနိုင်ပါတယ်။'],
@@ -24,7 +31,7 @@ const copy = {
   liveFailed:['The live reply could not be completed. Retry to request it again.','တိုက်ရိုက် အကြောင်းပြန်စာ မပြီးဆုံးပါ။ ထပ်တောင်းဖို့ ပြန်ချိတ်ဆက်နိုင်ပါတယ်။'],
   consultTitle:['Consultation','ဆွေးနွေးတိုင်ပင်ရန်'],
   enterChat:['Start consultation','ဆွေးနွေးတိုင်ပင်ရန်'],
-  consultIntro:['Share your birth date and, if you wish, what’s on your mind before we start.','မွေးသက္ကရာဇ် ဖြည့်ပါ။ ဆွေးနွေးချင်တဲ့ အကြောင်းအရာရှိရင် ကြိုရေးထားလို့ရပါတယ်။'],
+  consultIntro:['Choose how you’d like to reflect. Share a date or note if it helps.','ဆွေးနွေးမယ့် အကြောင်းအရာနဲ့ ဖတ်ချက်ပုံစံကို ရွေးပါ။ ရက်စွဲနဲ့ မှတ်ချက်ကို ဖြည့်ချင်မှ ဖြည့်ပါ။'],
   systemGate:['Tell the mentor what is going on before choosing a reading.','ဖတ်ချက်မရွေးခင် ကိုယ့်အခြေအနေကို အရင်ပြောပြပါ။'],
   systemReady:['Choose the reading you want to discuss.','ဆွေးနွေးချင်တဲ့ ဖတ်ချက်ကို ကိုယ်တိုင်ရွေးပါ။'],
   roomLabel:['Mentor consultation','လမ်းညွှန်နှင့် ဆွေးနွေးခန်း'],
@@ -142,6 +149,9 @@ const copy = {
   write:['Write a message…','စာတစ်စောင် ရေးပါ…'],
   send:['Send','ပို့ရန်'],
   readIntake:['Reading your birth details and message…','မွေးဖွားမှုအချက်အလက်နဲ့ စာကို ဖတ်ရှုနေပါတယ်…'],
+  readUndated:['Reading your consultation details…','ဆွေးနွေးဖို့ ဖြည့်ထားတဲ့ အချက်တွေကို ဖတ်ရှုနေပါတယ်…'],
+  reflectUndated:['Reflecting on your topic and reading style…','ရွေးထားတဲ့ အကြောင်းအရာနဲ့ ဖတ်ချက်ပုံစံအရ သုံးသပ်နေပါတယ်…'],
+  navigation:['Main navigation','အဓိက လမ်းညွှန်'],
   reflectChart:['Reflecting on the chart and your situation…','ဇာတာအချက်အလက်နဲ့ လက်ရှိအခြေအနေကို တွဲပြီး သုံးသပ်နေပါတယ်…'],
   typing:['Preparing a reply…','အကြောင်းပြန်ဖို့ ပြင်ဆင်နေပါတယ်…'],
   offline:['The reply could not reach you. Your message is ready to send again.','အကြောင်းပြန်စာ မရောက်ပါ။ သင့်စာကို ပြန်ပို့နိုင်ပါတယ်။'],
@@ -154,15 +164,13 @@ const copy = {
 };
 
 const app = document.querySelector('#app');
-const historyDialog = document.createElement('dialog');
-historyDialog.className = 'history-drawer';
-historyDialog.setAttribute('aria-labelledby','history-title');
-app.after(historyDialog);
+const historyDialog = document.querySelector('#history-drawer');
+
 const positions = ['past','present','future'];
 const state = {
   lang:'my', birthdate:'', weekday:'', picks:['','',''], birthTime:'', birthplace:'', name:'', extras:false,
   orientations:[...uprightSpread], pickerSlot:0, deckOpen:false,
-  topic:'general', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false, animateArt:true,
+  topic:'general', readingStyle:'traditional', keyDate:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false, animateArt:true,
   profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', readingStage:'readIntake', opened:false,
   formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
   entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
@@ -171,14 +179,26 @@ try { if (localStorage.getItem('astro-mirror-language') === 'en') state.lang = '
 const t = key => local(copy[key], state.lang);
 const tr = pair => local(pair, state.lang);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+function setupChips(name, choices) {
+  return `<fieldset class="setup-choice"><legend>${t(name === 'topic' ? 'category' : name)}</legend>
+    <div class="setup-chips">${Object.entries(choices).map(([value,label]) => `
+      <label class="setup-chip"><input type="radio" name="${name}" value="${value}" ${state[name] === value ? 'checked' : ''}>
+      <span>${tr(label)}</span></label>`).join('')}</div>
+  </fieldset>`;
+}
+
 function startScreen() {
   return `<section class="panel">
     <header class="panel-head"><span class="panel-icon" aria-hidden="true">☉</span><div>
       <h2 id="step-title" tabindex="-1">${t('startTitle')}</h2>
     </div></header>
     <form id="birth-form" novalidate>
+      ${setupChips('topic',consultationTopics)}
+      ${setupChips('readingStyle',readingStyles)}
+      <p class="muted setup-date-note">${t('dateOptional')}</p>
       <div class="fields">
-        <label>${t('birth')}<input id="birthdate" name="birthdate" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" value="${escape(state.birthdate)}" autocomplete="off" aria-required="true"></label>
+        <label>${t('birth')} <small class="optional">· ${t('optional')}</small><input id="birthdate" name="birthdate" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" value="${escape(state.birthdate)}" autocomplete="off"></label>
+        <label>${t('keyDate')} <small class="optional">· ${t('optional')}</small><input type="date" id="keyDate" name="keyDate" value="${escape(state.keyDate)}"></label>
       </div>
       <details class="birth-extras" ${state.extras ? 'open' : ''}>
         <summary>${t('birthDetails')} <span class="optional">· ${t('optional')}</span></summary>
@@ -193,9 +213,6 @@ function startScreen() {
       </details>
 
       <div class="fields intake-context">
-        <label>${t('focus')} <small class="optional">· ${t('optional')}</small>
-          <select id="topic" name="topic">${Object.entries({general:generalTopic,...topics}).map(([value,entry]) => `<option value="${value}" ${state.topic === value ? 'selected' : ''}>${tr(entry.label)}</option>`).join('')}</select>
-        </label>
         <label class="intake-note">${t('intakeNote')} <small class="optional">· ${t('optional')}</small>
           <textarea id="note" name="note" rows="3" maxlength="1600" placeholder="${escape(t('noteHint'))}">${escape(state.note)}</textarea>
         </label>
@@ -342,7 +359,7 @@ function showHistory() {
       ? `<ol class="history-list">${entries.map(entry => {
         const first = entry.snapshots[0];
         const latest = entry.snapshots.at(-1);
-        const topic = topics[entry.profile.topic]?.label ?? generalTopic.label;
+        const topic = consultationTopics[entry.profile.topic ?? 'general'];
         const takeaway = entry.snapshots.findLast(snapshot => snapshot.takeaway)?.takeaway;
         return `<li><div class="history-entry-head"><div><h3>${tr(topic)}</h3><time datetime="${escape(first.date)}">${dateLabel(first.date,true)}</time></div>
           <button class="quiet" type="button" data-reading-id="${escape(entry.id)}">${t('openReading')}</button></div>
@@ -355,6 +372,12 @@ function showHistory() {
 }
 
 historyDialog.addEventListener('click', event => {
+  if (event.target === historyDialog) {
+    const bounds = historyDialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) historyDialog.close();
+    return;
+  }
   const button = event.target.closest('button');
   if (button?.id === 'close-history') historyDialog.close();
   if (!button?.dataset.readingId) return;
@@ -435,9 +458,9 @@ function enterConsultation(profile, saved = null, intake = {}) {
     profile, spread, orientations:[...orientations], picks:spread?.map(String) ?? ['','',''],
     birthdate:profile.birthdate, weekday:profile.weekday == null ? '' : String(profile.weekday),
     birthTime:profile.birthTime ?? '', birthplace:profile.birthplace ?? '', name:profile.name ?? '',
-    topic:profile.topic ?? 'general', note:intake.note ?? '', drawOpen:Boolean(spread), pickerSlot:0, deckOpen:false,
+    topic:profile.topic ?? 'general', readingStyle:profile.readingStyle ?? 'traditional', keyDate:intake.keyDate ?? '', note:intake.note ?? '', drawOpen:Boolean(spread), pickerSlot:0, deckOpen:false,
     entry:saved ?? createEntry(profile,spread,crypto.randomUUID(),new Date(),orientations),
-    turns:[], draft:'', formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'',
+    turns:[], draft:saved ? '' : state.draft, formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'',
     activeFocus:null, share:'', storageError:false, systemsOpen:false, artworkOpen:false, animateArt:true,
     checkIn:false, notesOpen:false, checkNote:'', checkStop:'', epoch:state.epoch+1,
   });
@@ -533,20 +556,40 @@ function consultationRoom() {
   </main>`;
 }
 
+function exitConsultation(reset = false) {
+  state.controller?.abort();
+  if (historyDialog.open) historyDialog.close();
+  Object.assign(state,{
+    profile:null, spread:null, entry:null, turns:[], activeFocus:null, share:'',
+    controller:null, pending:false, opened:false, streaming:'', liveError:'', support:'',
+    formError:'', lastRequest:null, checkIn:false, notesOpen:false, systemsOpen:false,
+    epoch:state.epoch+1,
+  });
+  if (reset) Object.assign(state,{
+    birthdate:'', keyDate:'', weekday:'', birthTime:'', birthplace:'', name:'',
+    topic:'general', readingStyle:'traditional', note:'', draft:'',
+    picks:['','',''], orientations:[...uprightSpread], pickerSlot:0, deckOpen:false, drawOpen:false, extras:false,
+  });
+  render();
+  document.querySelector('#step-title')?.focus();
+}
+
 function render({bottom = false} = {}) {
   const previous = document.querySelector('#messages');
   const scroll = previous?.scrollTop ?? 0;
   document.documentElement.lang = state.lang;
   document.body.classList.toggle('in-consultation',Boolean(state.profile));
   app.innerHTML = `<header class="site-header"><div class="nav">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>Astro Mirror</span></div>
-      <div class="nav-actions">
+      <a class="brand" href="/" data-home aria-label="Astro Mirror · ${t('home')}"><span class="brand-mark" aria-hidden="true">✦</span><span>Astro Mirror</span></a>
+      <nav class="nav-actions" aria-label="${t('navigation')}">
+        <a class="quiet nav-home" href="/" data-home><span aria-hidden="true">←</span> ${t('home')}</a>
+        <button class="quiet" type="button" id="new-session">${t('newSession')}</button>
         <button class="quiet history-open" type="button" id="open-history" aria-haspopup="dialog">${t('history')}</button>
+      </nav>
         <div class="language" role="group" aria-label="${state.lang === 'my' ? 'ဘာသာစကား' : 'Language'}">
           <button type="button" lang="my" data-lang="my" aria-pressed="${state.lang === 'my'}">မြန်မာ</button>
           <button type="button" lang="en" data-lang="en" aria-pressed="${state.lang === 'en'}">EN</button>
         </div>
-      </div>
     </div></header>
     ${state.profile ? consultationRoom() : `<main class="layout intake-layout">
       <section class="hero">
@@ -626,14 +669,14 @@ async function requestTurn(input) {
   state.controller = controller;
   state.pending = true;
   state.streaming = '';
-  state.readingStage = 'readIntake';
+  state.readingStage = state.profile.birthdate ? 'readIntake' : 'readUndated';
   state.lastRequest = input;
   state.liveError = '';
   render({bottom:true});
   const revealAt = performance.now() + 2450;
   const stageTimer = setTimeout(() => {
     if (epoch !== state.epoch || !state.pending || state.streaming) return;
-    state.readingStage = 'reflectChart';
+    state.readingStage = state.profile.birthdate ? 'reflectChart' : 'reflectUndated';
     const label = document.querySelector('#live-progress');
     if (label) label.textContent = t(state.readingStage);
   },950);
@@ -641,7 +684,7 @@ async function requestTurn(input) {
     const response = await fetch('/api/chat',{
       method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.any([controller.signal,AbortSignal.timeout(105000)]),
       body:JSON.stringify({intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
-        profile:state.profile,note:state.note,spread:state.spread,orientations:state.orientations,
+        profile:state.profile,keyDate:state.keyDate,note:state.note,spread:state.spread,orientations:state.orientations,
         turns:state.turns.slice(-30)}),
     });
     let result;
@@ -717,8 +760,14 @@ async function exportCard(button) {
 }
 
 app.addEventListener('click', event => {
+  const home = event.target.closest('[data-home]');
+  if (home && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    return exitConsultation();
+  }
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.id === 'new-session' || button.id === 'edit-intake') return exitConsultation(button.id === 'new-session');
   if (button.id === 'open-history') return showHistory();
   if (button.dataset.share) return void exportCard(button);
   if (button.dataset.system) return chooseSystem(button.dataset.system);
@@ -738,13 +787,6 @@ app.addEventListener('click', event => {
       return;
     }
     return void requestTurn(state.lastRequest);
-  }
-  if (button.id === 'edit-intake') {
-    state.controller?.abort();
-    Object.assign(state,{profile:null,entry:null,formError:'',epoch:state.epoch+1});
-    render();
-    document.querySelector('#birthdate')?.focus();
-    return;
   }
   if (button.id === 'start-check' || button.id === 'cancel-check') {
     state.checkIn = button.id === 'start-check';
@@ -791,7 +833,7 @@ app.addEventListener('input', event => {
     if (/^\d{3,4}$/.test(typed)) input.value = typed.slice(0,2) + ':' + typed.slice(2);
     state.birthTime = input.value;
   }
-  if (['weekday','birthplace','name','topic','note'].includes(input.id)) state[input.id] = input.value;
+  if (['weekday','birthplace','name','keyDate','note'].includes(input.id)) state[input.id] = input.value;
   const position = positions.indexOf(input.name);
   if (position >= 0) state.picks[position] = input.value;
   if (input.id === 'message') state.draft = input.value;
@@ -800,6 +842,7 @@ app.addEventListener('input', event => {
 
 app.addEventListener('change', event => {
   const input = event.target;
+  if (['topic','readingStyle'].includes(input.name)) state[input.name] = input.value;
   if (input.id === 'picker-position') {
     state.pickerSlot = Number(input.value);
     render();
@@ -834,6 +877,16 @@ app.addEventListener('toggle', event => {
 },true);
 
 app.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    const focusedDrawer = event.target.closest('details[open]');
+    const drawer = focusedDrawer ?? app.querySelector('.systems-drawer[open], .consult-notes[open]');
+    if (drawer) {
+      event.preventDefault();
+      drawer.open = false;
+      drawer.querySelector('summary')?.focus();
+    }
+    return;
+  }
   if (event.target.id === 'message' && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     event.target.form.requestSubmit();
@@ -845,18 +898,20 @@ app.addEventListener('submit', event => {
   const data = new FormData(event.target);
   if (event.target.id === 'birth-form') {
     const birthdate = String(data.get('birthdate')).trim();
-    if (!parseBirthdate(birthdate)) return showError('badBirth','#birthdate');
+    const keyDate = String(data.get('keyDate') ?? '');
+    if (!validKeyDate(keyDate)) return showError('badKeyDate','#keyDate');
+    if (birthdate && !parseBirthdate(birthdate)) return showError('badBirth','#birthdate');
     const rawWeekday = String(data.get('weekday'));
     const birthTime = String(data.get('birthTime'));
-    if (!getProfile({birthdate,birthTime})) return showError('badTime','#birthTime');
+    if (!getProfile({birthdate,birthTime},{allowUndated:true})) return showError('badTime','#birthTime');
     const profile = getProfile({birthdate,birthTime,weekday:rawWeekday === '' ? null : Number(rawWeekday),
-      birthplace:String(data.get('birthplace')),name:String(data.get('name')),topic:state.topic});
+      birthplace:String(data.get('birthplace')),name:String(data.get('name')),topic:data.get('topic') ?? state.topic,readingStyle:data.get('readingStyle')},{allowUndated:true});
     if (!profile) return showError('badExtras','#birthplace');
     const picks = positions.map(position => asciiDigits(String(data.get(position)).trim()));
     const spread = picks.every(value => /^\d{1,2}$/.test(value)) ? getSpread(picks.map(Number)) : null;
     if (picks.some(Boolean) && !spread) return showError('badCards','input[name="past"]');
     const orientations = getOrientations(positions.map(position => data.get('orientation-' + position)));
-    return enterConsultation(profile,null,{spread,orientations,note:state.note.trim()});
+    return enterConsultation(profile,null,{spread,orientations,keyDate,note:state.note.trim()});
   }
   if (event.target.id === 'check-form') {
     const note = shortText(String(data.get('note') ?? ''),360);
