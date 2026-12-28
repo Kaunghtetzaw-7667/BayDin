@@ -484,3 +484,19 @@ html[lang="my"] body {
 html[lang="my"] .thread-inner .message p { line-height:1.85; }
 .consult-composer .composer textarea { flex:1 1 0; min-inline-size:0; }
 .consult-composer .composer button[type="submit"] { flex:0 0 auto; white-space:nowrap; }
+
+.session-notice { margin:0 0 .75rem; }
+.room-controls .add-tarot { color:var(--accent-gold); border-color:var(--border-gold); }
+.tarot-drawer {
+  width:min(620px,calc(100% - 24px)); max-height:calc(100dvh - 24px); margin:auto;
+  overflow:auto; padding:clamp(12px,4vw,24px); color:var(--text-primary);
+  background:var(--surface-purple); border:1px solid var(--border-silver); border-radius:14px;
+}
+.tarot-drawer::backdrop { background:var(--bg-overlay); }
+.tarot-methods { margin-block:.75rem; }
+.tarot-methods [aria-pressed="true"] { color:var(--accent-gold); border-color:var(--border-gold); }
+.tarot-number-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin-block:.75rem; }
+.tarot-number-fields label { min-width:0; }
+.tarot-number-fields input { display:block; width:100%; margin-top:.25rem; }
+.tarot-drawer #read-tarot { margin-top:.75rem; }
+.tarot-drawer .drawn-gallery { grid-template-columns:repeat(3,minmax(0,1fr)); }

@@ -26,6 +26,15 @@ const copy = {
   shuffleDeck:['Shuffle deck','ကတ်မွှေရန်'],
   singleCard:['Focus card','အဓိကကတ်'],
   drawIncomplete:['Finish the draw or clear your selection.','ကတ်ရွေးတာ အပြီးသတ်ပါ၊ ဒါမှမဟုတ် ရွေးထားတာ ဖျက်ပါ။'],
+  freshSession:['A new consultation will start with these details.','ဆွေးနွေးမှုအသစ်အဖြစ် စတင်ပါမည်။'],
+  addTarot:['Add Tarot Reading','တားရော့ထပ်ဆွဲရန်'],
+  deckMethod:['Face-down deck','ကတ်မှောက်ရွေးရန်'],
+  numberMethod:['Pick 3 numbers','နံပါတ် ၃ ခု ရွေးရန်'],
+  numberHint:['Enter three different whole numbers from 1 to 78. Each number maps to a fixed card. Number picks are upright.','၁ မှ ၇၈ အတွင်း မတူတဲ့ ကိန်းပြည့် ၃ ခု ထည့်ပါ။ နံပါတ်တစ်ခုစီမှာ သတ်မှတ်ထားတဲ့ ကတ်တစ်ချပ်စီ ရှိပါတယ်။ ကတ်တွေကို အတည့်အနေအထားနဲ့ ဖတ်ပေးပါမယ်။'],
+  badNumbers:['Enter three different whole numbers from 1 to 78.','၁ မှ ၇၈ အတွင်း မတူတဲ့ ကိန်းပြည့် ၃ ခု ထည့်ပါ။'],
+  randomNumbers:['Random numbers','ကျပန်းနံပါတ် ရွေးရန်'],
+  readTarot:['Read these cards','ဒီကတ်တွေကို ဖတ်ရန်'],
+  replacedTarot:['Reading these cards replaces the active draw for this consultation.','ဒီကတ်တွေကို ဖတ်ရင် လက်ရှိဆွေးနွေးမှုမှာ ရွေးထားတဲ့ ကတ်ဟောင်းတွေအစား ဒီကတ်တွေကို သုံးပါမယ်။'],
   optionalDraw:['Three-card Tarot draw','တားရော့ကတ် သုံးချပ် ရွေးရန်'],
   clearDraw:['Clear cards','ရွေးထားတာ ဖျက်ရန်'],
   editIntake:['Edit intake','ဖြည့်ထားတာ ပြင်ရန်'],
@@ -128,10 +137,12 @@ const copy = {
   history:['Past Readings','ယခင် ဖတ်ချက်များ'],
   historyEmpty:['Saved readings will appear here.','သိမ်းထားတဲ့ ဖတ်ချက်တွေကို ဒီမှာ တွေ့ရပါမယ်။'],
   historyPrivacy:['History stays in this browser. It saves your birth date, cards, and short recap. Full chat, name, birth time and birthplace are omitted.','ဖတ်ချက်မှတ်တမ်းကို ဒီဘရောက်ဇာထဲမှာ သိမ်းပါတယ်။ မွေးရက်၊ ရွေးထားတဲ့ ကတ်နဲ့ အနှစ်ချုပ်ကို သိမ်းပြီး ဆွေးနွေးမှုအပြည့်အစုံ၊ နာမည်၊ မွေးချိန်နဲ့ မွေးရပ်ဒေသကို မသိမ်းပါ။'],
-  openReading:['Reopen','ပြန်ဖွင့်ရန်'],
+  openReading:['View archive','မှတ်တမ်းကြည့်ရန်'],
+  backToHistory:['Back to past readings','ယခင်ဖတ်ချက်များသို့'],
+  archiveOnly:['Read-only archive','ကြည့်ရှုရန် သိမ်းထားသော မှတ်တမ်း'],
   savedCards:['Tarot cards','ရွေးထားတဲ့ တားရော့ကတ်တွေ'],
   close:['Close','ပိတ်ရန်'],
-  storageError:['This change could not be saved in this browser. If the same reading is open elsewhere, reopen it from Past Readings.','ဒီပြောင်းလဲမှုကို ဘရောက်ဇာထဲမှာ မသိမ်းနိုင်ပါ။ ဒီဖတ်ချက်ကို တခြားတက်ဘ်မှာ ဖွင့်ထားရင် ယခင်ဖတ်ချက်များထဲကနေ ပြန်ဖွင့်ပါ။'],
+  storageError:['This change could not be saved in this browser.','ဒီပြောင်းလဲမှုကို ဘရောက်ဇာထဲမှာ မသိမ်းနိုင်ပါ။'],
   convergence:['Convergence','တူညီတဲ့ အလေးပေးချက်'],
   tension:['Tension','ကွဲပြားတဲ့ အလေးပေးချက်'],
   recap:['My Own Words','ကိုယ်ပြောခဲ့တဲ့ အချက်တွေ'],
@@ -177,14 +188,16 @@ const copy = {
 
 const app = document.querySelector('#app');
 const historyDialog = document.querySelector('#history-drawer');
+const tarotDialog = document.querySelector('#tarot-drawer');
 
 const positions = ['past','present','future'];
 const state = {
+  sessionId:crypto.randomUUID(), freshNotice:false, tarotMethod:null, tarotDraft:null,
   lang:'my', birthdate:'', weekday:'', picks:[], birthTime:'', birthplace:'', name:'', extras:false,
   orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[],
   topic:'general', readingStyle:'traditional', keyDate:'', birthMyanmarYear:'', note:'', drawOpen:false, systemsOpen:false, artworkOpen:false,
   profile:null, spread:null, turns:[], draft:'', pending:false, streaming:'', readingStage:'readIntake', opened:false,
-  formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'', epoch:0,
+  formError:'', liveError:'', support:'', controller:null, lastRequest:null, activeFocus:null, share:'',
   entry:null, checkIn:false, notesOpen:false, checkNote:'', checkStop:'', storageError:false,
 };
 try { if (localStorage.getItem('astro-mirror-language') === 'en') state.lang = 'en'; } catch {}
@@ -209,6 +222,7 @@ function startScreen() {
     <header class="panel-head"><span class="panel-icon" aria-hidden="true">☉</span><div>
       <h2 id="step-title" tabindex="-1">${t('startTitle')}</h2>
     </div></header>
+    ${state.freshNotice ? `<p class="muted session-notice" role="status">${t('freshSession')}</p>` : ''}
     <form id="birth-form" novalidate>
       ${setupChips('topic',consultationTopics)}
       ${setupChips('readingStyle',readingStyles)}
@@ -265,8 +279,8 @@ function shuffledDeck() {
   return ids;
 }
 
-function resetDraw(limit = state.drawLimit) {
-  Object.assign(state,{picks:[], pickedSlots:[], deckOrder:shuffledDeck(),
+function resetDraw(draw, limit = draw.drawLimit) {
+  Object.assign(draw,{picks:[], pickedSlots:[], deckOrder:shuffledDeck(),
     orientations:[...uprightSpread], drawLimit:limit, formError:''});
 }
 
@@ -283,25 +297,143 @@ function drawnGallery(ids, orientations, limit) {
   }).join('')}</div>`;
 }
 
-function drawScreen() {
-  const completed = state.picks.length === state.drawLimit;
-  return `<details class="birth-extras intake-draw" ${state.drawOpen ? 'open' : ''}>
-    <summary>${t('blindDraw')} <span class="optional">· ${t('optional')}</span>${state.picks.length ? ` · ${state.picks.length}/${state.drawLimit}` : ''}</summary>
-    <div class="intake-deck">
+function deckPicker(draw) {
+  const completed = draw.picks.length === draw.drawLimit;
+  return `<div class="intake-deck">
       <p class="muted">${t('chooseBlind')}</p>
       <div class="actions draw-actions">
-        <button class="quiet" type="button" data-draw-limit="1" aria-pressed="${state.drawLimit === 1}">${t('drawOne')}</button>
-        <button class="quiet" type="button" data-draw-limit="3" aria-pressed="${state.drawLimit === 3}">${t('drawThree')}</button>
+        <button class="quiet" type="button" data-draw-limit="1" aria-pressed="${draw.drawLimit === 1}">${t('drawOne')}</button>
+        <button class="quiet" type="button" data-draw-limit="3" aria-pressed="${draw.drawLimit === 3}">${t('drawThree')}</button>
         <button class="quiet" type="button" id="shuffle-deck">${t('shuffleDeck')}</button>
-        <button class="quiet" type="button" id="clear-draw" ${state.picks.length ? '' : 'disabled'}>${t('clearDraw')}</button>
+        <button class="quiet" type="button" id="clear-draw" ${draw.picks.length ? '' : 'disabled'}>${t('clearDraw')}</button>
       </div>
-      ${state.picks.length ? drawnGallery(state.picks,state.orientations,state.drawLimit) : ''}
-      ${completed ? '' : `<div class="deck-grid blind-deck">${state.deckOrder.map((_,slot) =>
+      ${draw.picks.length ? drawnGallery(draw.picks,draw.orientations,draw.drawLimit) : ''}
+      ${completed ? '' : `<div class="deck-grid blind-deck">${draw.deckOrder.map((_,slot) =>
         `<button type="button" class="quiet deck-card" data-blind-slot="${slot}"
-          aria-label="${t('hiddenCard')} ${slot + 1}" ${state.pickedSlots.includes(slot) ? 'disabled' : ''}></button>`).join('')}</div>`}
-    </div>
+          aria-label="${t('hiddenCard')} ${slot + 1}" ${draw.pickedSlots.includes(slot) ? 'disabled' : ''}></button>`).join('')}</div>`}
+    </div>`;
+}
+
+function drawScreen() {
+  return `<details class="birth-extras intake-draw" ${state.drawOpen ? 'open' : ''}>
+    <summary>${t('blindDraw')} <span class="optional">· ${t('optional')}</span>${state.picks.length ? ` · ${state.picks.length}/${state.drawLimit}` : ''}</summary>
+    ${deckPicker(state)}
   </details>`;
 }
+
+function handleDeckAction(button, draw, container, redraw) {
+  if (button.dataset.drawLimit || button.id === 'shuffle-deck' || button.id === 'clear-draw') {
+    const selector = button.dataset.drawLimit ? `[data-draw-limit="${button.dataset.drawLimit}"]` : '#shuffle-deck';
+    resetDraw(draw,Number(button.dataset.drawLimit) || draw.drawLimit);
+    redraw();
+    container.querySelector(selector)?.focus({preventScroll:true});
+    return;
+  }
+  if (button.dataset.blindSlot === undefined) return;
+  const slot = Number(button.dataset.blindSlot);
+  if (!draw.deckOrder[slot] || draw.pickedSlots.includes(slot) || draw.picks.length >= draw.drawLimit) return;
+  const scrollTop = button.closest('.blind-deck').scrollTop;
+  draw.orientations[draw.picks.length] = Math.random() < .5 ? 'upright' : 'reversed';
+  draw.pickedSlots.push(slot);
+  draw.picks.push(draw.deckOrder[slot]);
+  draw.formError = '';
+  redraw();
+  const grid = container.querySelector('.blind-deck');
+  if (grid) grid.scrollTop = scrollTop;
+  (container.querySelector(`[data-blind-slot="${slot+1}"]:not(:disabled)`) ??
+    container.querySelector('#read-tarot, #shuffle-deck'))?.focus({preventScroll:true});
+}
+
+function numberDraw(draft) {
+  const values = draft.numbers.map(value => asciiDigits(value.trim()));
+  return values.every(value => /^\d{1,2}$/.test(value)) ? getConsultationDraw(values.map(Number)) : null;
+}
+
+function updateNumberPreview() {
+  const draw = numberDraw(state.tarotDraft);
+  tarotDialog.querySelector('#number-preview').innerHTML = draw ? drawnGallery(draw,uprightSpread,3) : '';
+}
+
+function renderTarotDialog() {
+  const draft = state.tarotDraft;
+  tarotDialog.innerHTML = `<div class="history-head"><h2 id="tarot-title">${t('addTarot')}</h2>
+    <button type="button" id="close-tarot" class="quiet">${t('close')}</button></div>
+    <div class="actions tarot-methods" role="group" aria-label="${t('addTarot')}">
+      <button type="button" class="quiet" data-tarot-method="deck" aria-pressed="${draft.method === 'deck'}">${t('deckMethod')}</button>
+      <button type="button" class="quiet" data-tarot-method="numbers" aria-pressed="${draft.method === 'numbers'}">${t('numberMethod')}</button>
+    </div>
+    ${state.spread ? `<p class="muted">${t('replacedTarot')}</p>` : ''}
+    <form id="tarot-form" novalidate>
+      ${draft.method === 'deck' ? deckPicker(draft) : `
+        <p class="muted" id="tarot-number-hint">${t('numberHint')}</p>
+        <div class="tarot-number-fields">${positions.map((position,index) => `<label>${t(position)}
+          <input name="tarot-number" data-number-index="${index}" inputmode="numeric" maxlength="2" autocomplete="off"
+            aria-describedby="tarot-number-hint" value="${escape(draft.numbers[index])}"></label>`).join('')}</div>
+        <div class="actions"><button type="button" class="quiet" id="random-numbers">${t('randomNumbers')}</button>
+          <button type="button" class="quiet" id="clear-numbers">${t('clearDraw')}</button></div>
+        <div id="number-preview"></div>`}
+      <p class="form-error" role="alert" hidden></p>
+      <button id="read-tarot" type="submit" class="primary">${t('readTarot')}</button>
+    </form>`;
+  if (draft.method === 'numbers') updateNumberPreview();
+}
+
+function openTarot() {
+  if (!state.opened || state.pending || state.liveError || state.support || tarotDialog.open) return;
+  state.tarotDraft = {sessionId:state.sessionId,method:'deck',numbers:['','','']};
+  resetDraw(state.tarotDraft,3);
+  renderTarotDialog();
+  tarotDialog.showModal();
+  tarotDialog.querySelector('[data-tarot-method="deck"]').focus();
+}
+
+tarotDialog.addEventListener('close', () => {
+  if (!tarotDialog.open) state.tarotDraft = null;
+});
+tarotDialog.addEventListener('click', event => {
+  if (closeFromBackdrop(tarotDialog,event) || !state.tarotDraft) return;
+  const button = event.target.closest('button');
+  if (!button) return;
+  const draft = state.tarotDraft;
+  if (button.id === 'close-tarot') return tarotDialog.close();
+  if (button.dataset.tarotMethod) {
+    draft.method = button.dataset.tarotMethod;
+    renderTarotDialog();
+    tarotDialog.querySelector(`[data-tarot-method="${draft.method}"]`).focus();
+  } else if (button.id === 'random-numbers' || button.id === 'clear-numbers') {
+    draft.numbers = button.id === 'random-numbers' ? shuffledDeck().slice(0,3).map(String) : ['','',''];
+    renderTarotDialog();
+    tarotDialog.querySelector(`#${button.id}`).focus();
+  } else if (draft.method === 'deck') handleDeckAction(button,draft,tarotDialog,renderTarotDialog);
+});
+tarotDialog.addEventListener('input', event => {
+  const index = event.target.dataset.numberIndex;
+  if (index === undefined || !state.tarotDraft) return;
+  state.tarotDraft.numbers[Number(index)] = event.target.value;
+  tarotDialog.querySelector('.form-error').hidden = true;
+  updateNumberPreview();
+});
+tarotDialog.addEventListener('submit', event => {
+  event.preventDefault();
+  const draft = state.tarotDraft;
+  if (!draft || draft.sessionId !== state.sessionId || !state.opened || state.pending || state.support) return;
+  const numbers = draft.method === 'numbers';
+  const draw = numbers ? numberDraw(draft) : draft.picks.length === draft.drawLimit && getConsultationDraw(draft.picks);
+  if (!draw) {
+    const error = tarotDialog.querySelector('.form-error');
+    error.textContent = t(numbers ? 'badNumbers' : 'drawIncomplete');
+    error.hidden = false;
+    tarotDialog.querySelector(numbers ? '[data-number-index]' : '#shuffle-deck').focus();
+    return;
+  }
+  state.spread = draw;
+  state.orientations = [...(numbers ? uprightSpread : draft.orientations)];
+  state.tarotMethod = draft.method;
+  state.share = '';
+  storeEntry({...state.entry,spread:draw,orientations:state.orientations});
+  tarotDialog.close();
+  void requestTurn({intent:'tarot',focus:'tarot'});
+});
 
 function dateLabel(value, time = false) {
   const date = new Date(value.length === 10 ? value + 'T12:00:00' : value);
@@ -309,6 +441,7 @@ function dateLabel(value, time = false) {
 }
 
 function storeEntry(entry) {
+  if (entry.id !== state.sessionId) return;
   state.entry = entry;
   try {
     state.entry = writeEntry(localStorage, entry);
@@ -390,21 +523,37 @@ function showHistory() {
   if (!historyDialog.open) historyDialog.showModal();
 }
 
+function closeFromBackdrop(dialog,event) {
+  if (event.target !== dialog) return false;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  return true;
+}
+
 historyDialog.addEventListener('click', event => {
-  if (event.target === historyDialog) {
-    const bounds = historyDialog.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right ||
-        event.clientY < bounds.top || event.clientY > bounds.bottom) historyDialog.close();
-    return;
-  }
+  if (closeFromBackdrop(historyDialog,event)) return;
   const button = event.target.closest('button');
-  if (button?.id === 'close-history') historyDialog.close();
+  if (button?.id === 'close-history') return historyDialog.close();
+  if (button?.id === 'back-history') {
+    showHistory();
+    return historyDialog.querySelector('[data-reading-id]')?.focus();
+  }
   if (!button?.dataset.readingId) return;
   let entry;
   try { entry = readEntry(localStorage,button.dataset.readingId); } catch {}
   if (!entry) return showHistory();
-  historyDialog.close();
-  enterConsultation(entry.profile,entry);
+  const latest = entry.snapshots.at(-1);
+  const takeaway = entry.snapshots.findLast(snapshot => snapshot.takeaway)?.takeaway;
+  historyDialog.innerHTML = `<div class="history-head"><h2 id="history-title">${t('archiveOnly')}</h2><button class="quiet" type="button" id="close-history">${t('close')}</button></div>
+    <button class="quiet" type="button" id="back-history">${t('backToHistory')}</button>
+    <h3>${tr(consultationTopics[entry.profile.topic ?? 'general'])}</h3>
+    <p>${dateLabel(entry.snapshots[0].date,true)}</p>
+    ${entry.spread ? drawnGallery(entry.spread,entry.orientations,entry.spread.length) : ''}
+    ${factList(latest.facts)}
+    <p><strong>${t('stopDate')}</strong> ${latest.stopDate ? dateLabel(latest.stopDate) : t('noDate')}</p>
+    ${takeawayMarkup(takeaway)}${timeline(entry.snapshots)}`;
+  historyDialog.querySelector('#back-history')?.focus();
 });
 
 function paintWheel() {
@@ -469,20 +618,21 @@ function paintWheel() {
 }
 
 // Consultation workspace.
-function enterConsultation(profile, saved = null, intake = {}) {
+function enterConsultation(profile, intake) {
   state.controller?.abort();
-  const spread = saved?.spread ?? intake.spread ?? null;
-  const orientations = saved?.orientations ?? intake.orientations ?? uprightSpread;
+  const {spread,orientations} = intake;
+  const sessionId = crypto.randomUUID();
   Object.assign(state,{
+    sessionId, tarotMethod:spread ? 'deck' : null, tarotDraft:null, freshNotice:false,
     profile, spread, orientations:[...orientations], picks:spread ? [...spread] : [],
     birthdate:profile.birthdate, weekday:profile.weekday == null ? '' : String(profile.weekday),
     birthMyanmarYear:profile.birthMyanmarYear == null ? '' : String(profile.birthMyanmarYear),
     birthTime:profile.birthTime ?? '', birthplace:profile.birthplace ?? '', name:profile.name ?? '',
     topic:profile.topic ?? 'general', readingStyle:profile.readingStyle ?? 'traditional', keyDate:intake.keyDate ?? '', note:intake.note ?? '', drawOpen:Boolean(spread), drawLimit:spread?.length ?? 3, deckOrder:shuffledDeck(), pickedSlots:[],
-    entry:saved ?? createEntry(profile,spread,crypto.randomUUID(),new Date(),orientations),
-    turns:[], draft:saved ? '' : state.draft, formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'',
+    entry:createEntry(profile,spread,sessionId,new Date(),orientations),
+    turns:[], draft:'', formError:'', pending:false, streaming:'', opened:false, liveError:'', support:'', lastRequest:null,
     activeFocus:null, share:'', storageError:false, systemsOpen:false, artworkOpen:false,
-    checkIn:false, notesOpen:false, checkNote:'', checkStop:'', epoch:state.epoch+1,
+    checkIn:false, notesOpen:false, checkNote:'', checkStop:'',
   });
   void requestTurn({intent:'opening'});
   document.querySelector('#room-title')?.focus({preventScroll:true});
@@ -552,6 +702,7 @@ function consultationRoom() {
     <header class="room-header">
       <div class="room-title"><h1 id="room-title" tabindex="-1">${t('roomLabel')}</h1>
         <div class="room-controls"><button class="quiet" type="button" id="edit-intake">${t('editIntake')}</button>
+        <button class="quiet add-tarot" type="button" id="add-tarot" aria-haspopup="dialog" ${ready ? '' : 'disabled'}>${t('addTarot')}</button>
         ${roomTools(ready)}</div>
       </div>
     </header>
@@ -578,17 +729,19 @@ function consultationRoom() {
   </main>`;
 }
 
-function exitConsultation(reset = false) {
+function exitConsultation(edit = false) {
+  const birthdate = edit ? state.profile?.birthdate ?? '' : '';
+  const freshNotice = Boolean(state.profile);
   state.controller?.abort();
   if (historyDialog.open) historyDialog.close();
+  if (tarotDialog.open) tarotDialog.close();
   Object.assign(state,{
+    sessionId:crypto.randomUUID(), tarotMethod:null, tarotDraft:null, freshNotice,
     profile:null, spread:null, entry:null, turns:[], activeFocus:null, share:'',
     controller:null, pending:false, opened:false, streaming:'', liveError:'', support:'',
-    formError:'', lastRequest:null, checkIn:false, notesOpen:false, systemsOpen:false,
-    epoch:state.epoch+1,
-  });
-  if (reset) Object.assign(state,{
-    birthdate:'', keyDate:'', birthMyanmarYear:'', weekday:'', birthTime:'', birthplace:'', name:'',
+    formError:'', lastRequest:null, checkIn:false, notesOpen:false, systemsOpen:false, artworkOpen:false,
+    checkNote:'', checkStop:'', storageError:false, replyMode:null, readingStage:'readIntake',
+    birthdate, keyDate:'', birthMyanmarYear:'', weekday:'', birthTime:'', birthplace:'', name:'',
     topic:'general', readingStyle:'traditional', note:'', draft:'',
     picks:[], orientations:[...uprightSpread], drawLimit:3, deckOrder:shuffledDeck(), pickedSlots:[], drawOpen:false, extras:false,
   });
@@ -685,11 +838,11 @@ function chooseSystem(focus) {
 }
 
 async function requestTurn(input) {
-  const epoch = state.epoch;
+  const sessionId = state.sessionId;
   const controller = new AbortController();
   state.controller = controller;
   state.pending = true;
-  const mode = state.turns.some(turn => turn.role === 'assistant') ? 'followup' : 'overview';
+  const mode = input.intent === 'tarot' || state.turns.some(turn => turn.role === 'assistant') ? 'followup' : 'overview';
   state.replyMode = mode;
   state.streaming = '';
   state.readingStage = state.profile.birthdate ? 'readIntake' : 'readUndated';
@@ -698,7 +851,7 @@ async function requestTurn(input) {
   render({bottom:true});
   const revealAt = performance.now() + 2450;
   const stageTimer = setTimeout(() => {
-    if (epoch !== state.epoch || !state.pending || state.streaming) return;
+    if (sessionId !== state.sessionId || !state.pending || state.streaming) return;
     state.readingStage = state.profile.birthdate ? 'reflectChart' : 'reflectUndated';
     const label = document.querySelector('#live-progress');
     if (label) label.textContent = t(state.readingStage);
@@ -706,31 +859,32 @@ async function requestTurn(input) {
   try {
     const response = await fetch('/api/chat',{
       method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.any([controller.signal,AbortSignal.timeout(105000)]),
-      body:JSON.stringify({mode,intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
+      body:JSON.stringify({sessionId,mode,intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
         profile:state.profile,keyDate:state.keyDate,note:state.note,spread:state.spread,orientations:state.orientations,
-        drawnCards:state.spread ? consultationCards(state.spread,state.orientations) : [],
-        turns:state.turns.slice(-30)}),
+        tarot:state.spread ? {method:state.tarotMethod,numbers:state.tarotMethod === 'numbers' ? state.spread : null,
+          cards:consultationCards(state.spread,state.orientations)} : null,
+        turns:state.turns.filter(turn => turn.sessionId === sessionId).slice(-30).map(({sessionId,role,content}) => ({sessionId,role,content}))}),
     });
     let result;
     for await (const event of liveEvents(response)) {
-      if (epoch !== state.epoch) return;
+      if (sessionId !== state.sessionId) return;
       if (event.type === 'error') throw liveFailure(event.code);
       if (event.type === 'delta') {
         const remaining = revealAt - performance.now();
         if (remaining > 0) await new Promise(resolve => setTimeout(resolve,remaining));
-        if (epoch !== state.epoch || controller.signal.aborted) return;
+        if (sessionId !== state.sessionId || controller.signal.aborted) return;
         appendDelta(event.text);
       }
       if (event.type === 'done' || event.type === 'support') result = event;
     }
-    if (epoch !== state.epoch) return;
+    if (sessionId !== state.sessionId) return;
     if (result?.type === 'support') {
       state.support = result.text;
       return;
     }
     if (result?.type !== 'done' || !state.streaming.trim()) throw liveFailure();
     const text = state.streaming.trim();
-    state.turns.push({role:'assistant',content:text,mode});
+    state.turns.push({sessionId,role:'assistant',content:text,mode});
     state.opened = true;
     state.activeFocus = result.focus ?? state.activeFocus;
     if (result.share) state.share = result.share;
@@ -741,11 +895,11 @@ async function requestTurn(input) {
       ...(input.intent === 'opening' ? {} : {takeaway:mentorTakeaway({mode:'ai',text},state.lang)}),
     }));
   } catch (error) {
-    if (epoch !== state.epoch) return;
+    if (sessionId !== state.sessionId) return;
     state.liveError = error.code || 'STREAM_FAILED';
   } finally {
     clearTimeout(stageTimer);
-    if (epoch === state.epoch) {
+    if (sessionId === state.sessionId) {
       const thread = document.querySelector('#messages');
       const bottom = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 110;
       const focused = document.activeElement;
@@ -791,7 +945,8 @@ app.addEventListener('click', event => {
   }
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.id === 'new-session' || button.id === 'edit-intake') return exitConsultation(button.id === 'new-session');
+  if (button.id === 'new-session' || button.id === 'edit-intake') return exitConsultation(button.id === 'edit-intake');
+  if (button.id === 'add-tarot') return openTarot();
   if (button.id === 'open-history') return showHistory();
   if (button.dataset.share) return void exportCard(button);
   if (button.dataset.system) return chooseSystem(button.dataset.system);
@@ -819,29 +974,11 @@ app.addEventListener('click', event => {
     render();
     document.querySelector(state.checkIn ? '#check-note' : '#start-check')?.focus();
   }
-  if (button.dataset.drawLimit || button.id === 'shuffle-deck' || button.id === 'clear-draw') {
-    const selector = button.dataset.drawLimit ? '[data-draw-limit="' + button.dataset.drawLimit + '"]' : '#shuffle-deck';
-    resetDraw(Number(button.dataset.drawLimit) || state.drawLimit);
-    state.drawOpen = true;
-    render();
-    document.querySelector(selector)?.focus({preventScroll:true});
-  }
-  if (button.dataset.blindSlot !== undefined) {
-    const slot = Number(button.dataset.blindSlot);
-    if (!state.deckOrder[slot] || state.pickedSlots.includes(slot) || state.picks.length >= state.drawLimit) return;
-    const index = state.picks.length;
-    const scrollTop = button.closest('.blind-deck')?.scrollTop ?? 0;
-    state.pickedSlots.push(slot);
-    state.picks.push(state.deckOrder[slot]);
-    state.orientations[index] = Math.random() < .5 ? 'upright' : 'reversed';
+  if (button.closest('.intake-deck')) handleDeckAction(button,state,app,() => {
     state.drawOpen = true;
     state.formError = '';
     render();
-    const grid = app.querySelector('.blind-deck');
-    if (grid) grid.scrollTop = scrollTop;
-    const next = app.querySelector('[data-blind-slot="' + (slot + 1) + '"]:not(:disabled)') ?? app.querySelector('#shuffle-deck');
-    next?.focus({preventScroll:true});
-  }
+  });
 });
 
 app.addEventListener('input', event => {
@@ -927,7 +1064,7 @@ app.addEventListener('submit', event => {
     if (state.picks.length && (!spread || state.picks.length !== state.drawLimit)) {
       return showError('drawIncomplete','#shuffle-deck');
     }
-    return enterConsultation(profile,null,{spread,orientations:[...state.orientations],keyDate,note:state.note.trim()});
+    return enterConsultation(profile,{spread,orientations:[...state.orientations],keyDate,note:state.note.trim()});
   }
   if (event.target.id === 'check-form') {
     const note = shortText(String(data.get('note') ?? ''),360);
@@ -943,7 +1080,7 @@ app.addEventListener('submit', event => {
   if (event.target.id === 'chat-form' && canSendMessage()) {
     const content = String(data.get('message') ?? '').trim();
     if (!content) return;
-    state.turns.push({role:'user',content});
+    state.turns.push({sessionId:state.sessionId,role:'user',content});
     state.draft = '';
     void requestTurn({intent:'turn',content});
   }
