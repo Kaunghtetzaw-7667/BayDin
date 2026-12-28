@@ -341,7 +341,7 @@ function handleDeckAction(button, draw, container, redraw) {
   const grid = container.querySelector('.blind-deck');
   if (grid) grid.scrollTop = scrollTop;
   (container.querySelector(`[data-blind-slot="${slot+1}"]:not(:disabled)`) ??
-    container.querySelector('#read-tarot, #shuffle-deck'))?.focus({preventScroll:true});
+    container.querySelector('#read-tarot') ?? container.querySelector('#shuffle-deck'))?.focus({preventScroll:true});
 }
 
 function numberDraw(draft) {
