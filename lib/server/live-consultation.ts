@@ -2,7 +2,7 @@ import { asciiDigits, local } from '../astrology.ts';
 import type { Lang } from '../astrology.ts';
 import { detectSystem, detailLabels, makeDetails, validFocus } from '../details.ts';
 import type { Focus } from '../details.ts';
-import { getProfile, getSpread, makeReading, profileChart, readingTopic } from '../reading.ts';
+import { getProfile, getSpread, makeReading, profileChart, readingStyles, consultationTopics, validKeyDate } from '../reading.ts';
 import { grandSynthesis, summaryCard } from '../product.ts';
 import { getCard, getOrientations, orient, orientationLabels } from '../tarotDeck.ts';
 import { supportReply } from './chat.ts';
@@ -134,13 +134,14 @@ export async function startLiveConsultation(
   if (!payload || typeof payload !== 'object') throw new LiveError('INVALID_REQUEST',400);
 
   const data = payload as Record<string,unknown>;
-  const profile = getProfile(data.profile);
+  const profile = getProfile(data.profile,{allowUndated:true});
   const {lang,intent} = data;
   const turns = conversation(data.turns);
   const note = data.note ?? '';
+  const keyDate = data.keyDate ?? '';
   const spread = data.spread == null ? null : getSpread(data.spread);
   const orientations = getOrientations(data.orientations);
-  if (!profile || (lang !== 'my' && lang !== 'en') || typeof note !== 'string' || note.length > 1600 ||
+  if (!profile || !validKeyDate(keyDate) || (lang !== 'my' && lang !== 'en') || typeof note !== 'string' || note.length > 1600 ||
       (data.spread != null && !spread) || !orientations ||
       (intent !== 'opening' && intent !== 'turn' && intent !== 'system') ||
       (intent === 'opening' && turns.length !== 0) ||
@@ -159,35 +160,36 @@ export async function startLiveConsultation(
   const focus = intent === 'system' && validFocus(data.focus) ? data.focus
     : intent === 'turn' ? requestedFocus(turns.at(-1)!.content,previous) : null;
   const t = (labels: Parameters<typeof local>[0]) => local(labels,lang);
-  const {myanmar,western,chinese} = profileChart(profile);
+  const chart = profile.birthdate ? profileChart(profile) : null;
   const picked = spread?.map((number,index) => {
     const card = orient(getCard(number)!,orientations[index]);
     return {position:['Past','Present','Future'][index], name:t(card.name), meaning:t(card.meaning),
       orientation:t(orientationLabels[card.orientation])};
   }) ?? null;
   const context = {
-    birthdate:asciiDigits(profile.birthdate), selectedWeekday:profile.weekday == null ? null : profile.weekday,
+    birthdate:profile.birthdate ? asciiDigits(profile.birthdate) : null, keyDate:keyDate || null, selectedWeekday:profile.weekday == null ? null : profile.weekday,
     localBirthTime:profile.birthTime || null, birthPlace:profile.birthplace || null,
-    preferredName:profile.name || null, topic:t(readingTopic(profile).label),
-    derived:{
-      myanmar:{weekday:t(myanmar.weekday),element:t(myanmar.element),planet:t(myanmar.planet),
-        house:t(myanmar.mahaBote.house), myanmarEra:myanmar.mahaBote.year},
-      western:{sign:t(western.sign),element:t(western.elementName),modality:t(western.modality),ruler:t(western.ruler)},
-      chinese:{animal:t(chinese.animal),element:t(chinese.element),polarity:t(chinese.polarity),lunarYear:chinese.year},
-      tarot:picked,
+    preferredName:profile.name || null, topic:t(consultationTopics[profile.topic ?? 'general']),
+    readingStyle:profile.readingStyle ? t(readingStyles[profile.readingStyle]) : null,
+    derived:{...(chart ? {
+      myanmar:{weekday:t(chart.myanmar.weekday),element:t(chart.myanmar.element),planet:t(chart.myanmar.planet),
+        house:t(chart.myanmar.mahaBote.house), myanmarEra:chart.myanmar.mahaBote.year},
+      western:{sign:t(chart.western.sign),element:t(chart.western.elementName),modality:t(chart.western.modality),ruler:t(chart.western.ruler)},
+      chinese:{animal:t(chart.chinese.animal),element:t(chart.chinese.element),polarity:t(chart.chinese.polarity),lunarYear:chart.chinese.year},
+    } : {}),tarot:picked,
     },
   };
   let reading: unknown = null;
   let share: string | undefined;
-  if (focus === 'grand' && spread) {
+  if (chart && focus === 'grand' && spread) {
     const combined = makeReading(profile,spread,lang,orientations);
     reading = grandSynthesis(combined,lang);
     share = summaryCard(combined,lang);
-  } else if (focus === 'grand') {
+  } else if (chart && focus === 'grand') {
     reading = {myanmar:makeDetails(profile,null,lang,orientations,'myanmar').myanmar,
       western:makeDetails(profile,null,lang,orientations,'western').western,
       chinese:makeDetails(profile,null,lang,orientations,'chinese').chinese,tarot:null};
-  } else if (focus && (focus !== 'tarot' || spread)) {
+  } else if (chart && focus && (focus !== 'tarot' || spread)) {
     const detail = makeDetails(profile,spread,lang,orientations,focus)[focus];
     reading = detail && {title:detail.title,
       sections:detail.sections.map((paragraphs,index) => ({label:t(detailLabels[index]),paragraphs})),
@@ -199,10 +201,19 @@ export async function startLiveConsultation(
     : focus
       ? 'Prioritize the requested system and connect its supplied interpretation to the latest concern. If no spread exists, never invent cards. For Grand Synthesis without cards, synthesize the three supplied systems and leave Tarot out.'
       : 'Connect one verified chart fact and the latest concern. Carry forward details that matter, without repeating a chart fact unless it adds something new.';
-  const instructions = [persona,'Headings in the requested language:',...headings[lang],directive].join('\n');
+  const preferences = {
+    traditional:'Lead with the supplied MahaBote house or Myanmar birth weekday when available.',
+    astrology:'Lead with a supplied Western sign, element, or ruler. Never claim actual transits were calculated.',
+    symbolic:'Lead with an actual supplied Tarot card. Without a draw, use a plain metaphor; never claim it is a real card.',
+    psychology:'Give the most weight to the person’s words, feelings and choices. Keep any available chart reference brief. Avoid diagnosis and treatment advice.',
+  };
+  const method = !focus && profile.readingStyle ? preferences[profile.readingStyle] : '';
+  const coverage = chart ? '' : 'No birth date was supplied. This overrides any instruction to use chart facts. In the astrology section, briefly state that no birth chart is available and, if present, use only the actual selected Tarot cards as reflection. Never use the key date as a birth date. Continue all five headings with grounded discussion.';
+
+  const instructions = [persona,'Headings in the requested language:',...headings[lang],directive,method,coverage].filter(Boolean).join('\n');
   const intakeTurn: Turn = {role:'user',content: note.trim()
     ? 'My intake note: ' + note.trim()
-    : 'I have shared my birth details for this consultation.'};
+    : 'I would like to begin this consultation.'};
   const control = intent === 'system' ? [{role:'user' as const,content:'I would like to discuss ' + focus + ' in light of what I shared.'}] : [];
   let response: Response;
   try {
