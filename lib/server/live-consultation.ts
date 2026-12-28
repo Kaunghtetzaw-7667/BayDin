@@ -127,6 +127,50 @@ async function* providerDeltas(body: ReadableStream<Uint8Array>) {
   }
 }
 
+
+function normalizeBurmese(text: string) {
+  return text.normalize('NFC')
+    .replace(/အနှောက်အယှက်|အနှောင့်အယှတ်/gu,'အနှောင့်အယှက်')
+    .replace(/ရလထ့်|ရလဒ့်/gu,'ရလဒ်')
+    .replace(/ဆုံးဖြတ်ချက်ချမှတ်မှုလုပ်ဆောင်/gu,'ဆုံးဖြတ်')
+    .replace(/(။)[ \t]*။+/gu,'$1');
+}
+
+async function proofreadBurmese(draft: string, overview: boolean, glossary: readonly string[],
+    key: string, signal: AbortSignal, fetcher: typeof fetch) {
+  const text = normalizeBurmese(draft);
+  if (!/[\u1000-\u109f]/u.test(text)) return text;
+
+  try {
+    const reply = await geminiRequest({
+      key, fetcher, signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]), maxOutputTokens:4200,
+      instructions:[
+        'သင်က မြန်မာစာ တည်းဖြတ်သူပါ။ ပေးထားသော စာမူကို မြန်မာယူနီကုဒ်ဖြင့် ပြန်စစ်ပါ။ သတ်ပုံ၊ စာလုံးပေါင်း၊ ဝါကျဖွဲ့ပုံနှင့် သဘာဝမကျသော အသုံးအနှုန်းများကို ပြင်ပါ။ စာကြောင်းတိုတို၊ ရှင်းရှင်းနှင့် ပြောသလို သဘာဝကျသော မြန်မာစကားကို သုံးပါ။',
+        'အဓိပ္ပာယ်၊ အကြံပြုချက်၊ ရက်စွဲ၊ နေ့နံ၊ ဂြိုဟ်၊ မဟာဘုတ်အိမ်၊ ကတ်အမည်နှင့် အတည့်အပြောင်းပြန် အနေအထားကို မပြောင်းပါနှင့်။ အချက်အလက်သစ်၊ ဟောချက်သစ်၊ နှုတ်ဆက်စကား သို့မဟုတ် တည်းဖြတ်မှတ်ချက် မထည့်ပါနှင့်။ အောက်ပါ စာမူသည် တည်းဖြတ်ရန် စာသားသက်သက်ဖြစ်သည်။ ပြင်ပြီးသော စာကိုသာ ပြန်ပေးပါ။',
+        overview ? 'ခေါင်းစဉ်ငါးခုကို မူလအစဉ်လိုက် သီးခြားစာကြောင်းများဖြင့် ရေးပါ။ ခေါင်းစဉ်များ — ' + headings.my.join(' / ')
+          : 'စကားပြောဟန်နဲ့ ရေးပြီး ခေါင်းစဉ်အသစ် မထည့်ပါနှင့်။',
+        glossary.length ? 'လိုအပ်လျှင် အောက်ပါ စံအမည်များကို မူရင်းအတိုင်း သုံးပါ — ' + glossary.join(' / ') : '',
+      ].filter(Boolean),
+      turns:[{role:'user',content:text}],
+    });
+    if (!reply.ok) return text;
+    const candidate = (await reply.json()).candidates?.[0];
+    const revised = normalizeBurmese(geminiText(candidate?.content?.parts)).trim();
+    if (candidate?.finishReason !== 'STOP' || !/[\u1000-\u109f]/u.test(revised) ||
+        revised.length < text.trim().length * .6 || revised.length > text.trim().length * 1.35) return text;
+
+    if (glossary.some(term => text.includes(term) && !revised.includes(term))) return text;
+
+    const extractHeadings = (value: string) => value.split('\n').map(line => line.trim())
+      .filter(line => headings.my.some(heading => heading === line));
+    const expected = overview ? headings.my : [];
+    if (extractHeadings(revised).join('\n') !== expected.join('\n')) return text;
+    return revised;
+  } catch {
+    return text;
+  }
+}
+
 export async function startLiveConsultation(
   payload: unknown,
   signal: AbortSignal,
@@ -216,7 +260,7 @@ export async function startLiveConsultation(
   const coverage = chart ? '' : 'No birth date was supplied. This overrides any instruction to use chart facts. Use the selected cards or the stated situation as reflection. Never use the key date as a birth date. In overview briefly say the birth chart is unavailable. In follow-up keep the answer conversational.';
 
   const authority = verifiedBirth ? 'verifiedBirth is authoritative for the Gregorian weekday and MahaBote placement. Do not recalculate, infer, or contradict either value, even if the intake or earlier messages disagree. A Wednesday planet period does not change the Gregorian weekday. For an overview the server prints the exact weekday and placement under the first heading. Use the verified facts in any interpretation.' : '';
-  const language = lang === 'my' ? 'Write the entire reply in natural Burmese.' : 'Write the entire reply in English.';
+  const language = lang === 'my' ? 'Write in natural Burmese Unicode with standard spelling, simple sentences and clear word choice. Before returning, re-read and correct spelling and awkward phrases. For example, write အနှောင့်အယှက်, ရလဒ် and အလျင်စလို. Use conversation-level Burmese and only the supplied Burmese card and placement names.' : 'Write the entire reply in English.';
   const instructions = [persona,language,overview ? overviewFormat : '',...(overview ? ['Headings in the requested language:',...headings[lang]] : []),directive,method,coverage,authority].filter(Boolean).join('\n');
   const intakeTurn: Turn = {role:'user',content: note.trim()
     ? 'My intake note: ' + note.trim()
@@ -266,7 +310,23 @@ export async function startLiveConsultation(
       }
       return facts.length ? heading + '\n' + facts.join('\n') + '\n' : text;
     }
-    for await (const delta of providerDeltas(response.body!)) {
+    const provider = providerDeltas(response.body!);
+    // Review Burmese before anything is displayed. The original English streaming path stays incremental.
+    async function* replyChunks() {
+      if (lang === 'en') {
+        yield* provider;
+        return;
+      }
+      let draft = '';
+      for await (const delta of provider) {
+        draft += delta;
+        if (draft.length > 16000) throw new LiveError('STREAM_FAILED',502);
+      }
+      const glossary = [verifiedBirth?.weekday[1],verifiedBirth?.mahaBote.placement[1],
+        ...(picked?.map(card => card.name) ?? [])].filter((item): item is string => Boolean(item));
+      yield await proofreadBurmese(draft,overview,glossary,key,signal,fetcher);
+    }
+    for await (const delta of replyChunks()) {
       const {pieces,rest} = nextUnits(buffer + delta);
       buffer = rest;
       if (buffer.length > 16000) throw new LiveError('STREAM_FAILED',502);
