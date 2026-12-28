@@ -494,8 +494,13 @@ function mentorSections(content) {
   return blocks.join('');
 }
 
+function canSendMessage() {
+  return !state.pending && !state.support && Boolean(state.opened || state.liveError);
+}
+
 function consultationRoom() {
   const ready = state.opened && !state.pending && !state.liveError && !state.support;
+  const canSend = canSendMessage();
   const errors = {API_KEY_REQUIRED:'keyRequired',API_KEY_REJECTED:'keyRejected',PROVIDER_LIMIT:'rateLimited',MODEL_UNAVAILABLE:'modelUnavailable',RESPONSE_BLOCKED:'responseBlocked'};
   const error = state.liveError ? errors[state.liveError] ?? 'liveFailed' : '';
   return `<main class="consult-room" aria-labelledby="room-title">
@@ -519,8 +524,8 @@ function consultationRoom() {
       ${state.support ? `<aside class="live-notice" role="alert"><strong>${t('support')}</strong><p>${escape(state.support)}</p></aside>` : ''}
       <details class="consult-notes" ${state.notesOpen ? 'open' : ''}><summary>${t('recap')}</summary>${recapScreen()}</details>
       <form id="chat-form">
-        <div class="composer"><textarea name="message" id="message" rows="2" maxlength="1600" placeholder="${t('write')}" aria-label="${t('write')}" ${!state.opened || state.support ? 'disabled' : 'required'}>${escape(state.draft)}</textarea>
-          <button class="primary" type="submit" ${ready ? '' : 'disabled'}>${t('send')}</button></div>
+        <div class="composer"><textarea name="message" id="message" rows="2" maxlength="1600" placeholder="${t('write')}" aria-label="${t('write')}" ${state.support ? 'disabled' : 'required'}>${escape(state.draft)}</textarea>
+          <button class="primary" type="submit" ${canSend ? '' : 'disabled'}>${t('send')}</button></div>
       </form>
       <p class="muted room-disclaimer">${t('notice')}</p>
       <details class="consult-privacy"><summary>${state.lang === 'my' ? 'ကိုယ်ရေးအချက်အလက်' : 'Privacy'}</summary><p class="muted">${t('intakePrivacy')}</p></details>
@@ -634,7 +639,7 @@ async function requestTurn(input) {
   },950);
   try {
     const response = await fetch('/api/chat',{
-      method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.any([controller.signal,AbortSignal.timeout(105000)]),
       body:JSON.stringify({intent:input.intent,focus:input.focus,previousFocus:state.activeFocus,lang:state.lang,
         profile:state.profile,note:state.note,spread:state.spread,orientations:state.orientations,
         turns:state.turns.slice(-30)}),
@@ -864,7 +869,7 @@ app.addEventListener('submit', event => {
     document.querySelector('.check-timeline summary')?.focus();
     return;
   }
-  if (event.target.id === 'chat-form' && state.opened && !state.pending && !state.liveError && !state.support) {
+  if (event.target.id === 'chat-form' && canSendMessage()) {
     const content = String(data.get('message') ?? '').trim();
     if (!content) return;
     state.turns.push({role:'user',content});
