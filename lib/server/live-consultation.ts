@@ -5,7 +5,7 @@ import { detectSystem, detailLabels, makeDetails, validFocus } from '../details.
 import type { Focus } from '../details.ts';
 import { getProfile, getSpread, makeReading, profileChart, readingStyles, consultationTopics, validKeyDate } from '../reading.ts';
 import { grandSynthesis, summaryCard } from '../product.ts';
-import { consultationCards, getConsultationDraw, getOrientations } from '../tarotDeck.ts';
+import { consultationCards, getConsultationDraw, getOrientations, orientationLabels } from '../tarotDeck.ts';
 import { supportReply } from './chat.ts';
 import type { Turn } from './chat.ts';
 import { geminiRequest, geminiText } from './gemini.ts';
@@ -205,7 +205,7 @@ export async function startLiveConsultation(
   const overview = mode === 'overview';
   const directive = overview
     ? 'This is the first reply. Start the reading immediately with the supplied verified MahaBote placement or a supplied natal influence. Make one sharp, testable observation tying the chart to what may be happening now. In the emotional section, reflect what they might feel or need and what may be getting in the way. Treat unconfirmed details as possibilities, and use one natural check-in such as ဟုတ်တယ်မလား or ကိုက်မကိုက် ကြည့်ပါဦး if it fits. Never claim to know what happened. If there is no note, keep the hypothesis tentative. For a draw, name and integrate every actual card and its orientation-aware meaning into the interpretation; connect them to the chart when present. Give practical, specific guidance.'
-    : 'Follow-up conversation. Answer the latest thought or request directly in one to three short, natural paragraphs. No headings, repeated report, template, preamble, or unsolicited chart recap. Bring in relevant chart facts or actual drawn cards when they clarify the question. If the user asks about their cards, spend the reply on the exact drawn cards, their known Rider–Waite–Smith imagery, orientation and how their symbols interact with any verified chart. Only mention imagery you know. If no cards were drawn, say so simply. For Grand Synthesis without cards, synthesize the three supplied systems and leave Tarot out.';
+    : 'Follow-up conversation. Answer the latest thought or request directly in one to three short, natural paragraphs. No headings, repeated report, template, preamble, or unsolicited chart recap. Bring in relevant chart facts or actual drawn cards when they clarify the question. If the user asks about their cards, start with a detail in an actual drawn card and spend the reply on those cards, their known Rider–Waite–Smith imagery, orientation and how their symbols interact with any verified chart. Only mention imagery you know. If no cards were drawn, say so simply. For Grand Synthesis without cards, synthesize the three supplied systems and leave Tarot out.';
   const preferences = {
     traditional:'Lead with the supplied MahaBote house or Myanmar birth weekday when available.',
     astrology:'Lead with a supplied Western sign, element, or ruler. Never claim actual transits were calculated.',
@@ -216,7 +216,8 @@ export async function startLiveConsultation(
   const coverage = chart ? '' : 'No birth date was supplied. This overrides any instruction to use chart facts. Use the selected cards or the stated situation as reflection. Never use the key date as a birth date. In overview briefly say the birth chart is unavailable. In follow-up keep the answer conversational.';
 
   const authority = verifiedBirth ? 'verifiedBirth is authoritative for the Gregorian weekday and MahaBote placement. Do not recalculate, infer, or contradict either value, even if the intake or earlier messages disagree. A Wednesday planet period does not change the Gregorian weekday. For an overview the server prints the exact weekday and placement under the first heading. Use the verified facts in any interpretation.' : '';
-  const instructions = [persona,overview ? overviewFormat : '',...(overview ? ['Headings in the requested language:',...headings[lang]] : []),directive,method,coverage,authority].filter(Boolean).join('\n');
+  const language = lang === 'my' ? 'Write the entire reply in natural Burmese.' : 'Write the entire reply in English.';
+  const instructions = [persona,language,overview ? overviewFormat : '',...(overview ? ['Headings in the requested language:',...headings[lang]] : []),directive,method,coverage,authority].filter(Boolean).join('\n');
   const intakeTurn: Turn = {role:'user',content: note.trim()
     ? 'My intake note: ' + note.trim()
     : 'I would like to begin this consultation.'};
@@ -246,15 +247,24 @@ export async function startLiveConsultation(
   return (async function* (): AsyncGenerator<StreamEvent> {
     let buffer = '';
     let sent = false;
-    let birthFactsShown = false;
+    let anchorsShown = false;
     function formatUnit(unit: string) {
       const text = cleanUnit(unit);
-      if (!overview || !verifiedBirth || birthFactsShown || text.trim().replace(/^#{1,6}\s+|\*\*/g,'').replace(/[:：]$/,'').trim() !== headings[lang][0]) return text;
-      birthFactsShown = true;
-      const weekday = t(verifiedBirth.weekday);
-      const placement = t(verifiedBirth.mahaBote.placement);
-      const facts = lang === 'my' ? `မွေးနေ့နံ — ${weekday}။ မဟာဘုတ် — ${placement} အိမ်။` : `Birth weekday — ${weekday}. MahaBote — ${placement} house.`;
-      return text.trimEnd() + '\n' + facts + '\n';
+      const heading = text.trim().replace(/^#{1,6}\s+|\*\*/g,'').replace(/[:：]$/,'').trim();
+      if (!overview || anchorsShown || heading !== headings[lang][0]) return text;
+      anchorsShown = true;
+
+      const facts: string[] = [];
+      if (verifiedBirth) {
+        const weekday = t(verifiedBirth.weekday);
+        const placement = t(verifiedBirth.mahaBote.placement);
+        facts.push(lang === 'my' ? `မွေးနေ့နံ — ${weekday}။ မဟာဘုတ် — ${placement} အိမ်။` : `Birth weekday — ${weekday}. MahaBote — ${placement} house.`);
+      }
+      if (picked?.length) {
+        const labels = picked.map(card => card.name + ' (' + t(orientationLabels[card.orientation]) + ')');
+        facts.push((lang === 'my' ? 'ရွေးထားတဲ့ တားရော့ကတ် — ' : 'Drawn Tarot — ') + labels.join(' · '));
+      }
+      return facts.length ? heading + '\n' + facts.join('\n') + '\n' : text;
     }
     for await (const delta of providerDeltas(response.body!)) {
       const {pieces,rest} = nextUnits(buffer + delta);
