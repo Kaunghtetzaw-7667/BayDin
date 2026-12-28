@@ -477,3 +477,10 @@ body.in-consultation { overflow:hidden; background:var(--bg-purple); }
 .drawn-gallery strong { color:var(--accent-gold); }
 .drawn-gallery small,.drawn-gallery span { color:var(--text-secondary); }
 .drawn-gallery p { line-height:1.55; margin:0; overflow-wrap:anywhere; }
+/* Use a Myanmar Unicode font for Burmese and keep the send label on one line. */
+html[lang="my"] body {
+  font-family:"Noto Sans Myanmar","Myanmar Text","Padauk","Segoe UI",system-ui,sans-serif;
+}
+html[lang="my"] .thread-inner .message p { line-height:1.85; }
+.consult-composer .composer textarea { flex:1 1 0; min-inline-size:0; }
+.consult-composer .composer button[type="submit"] { flex:0 0 auto; white-space:nowrap; }
