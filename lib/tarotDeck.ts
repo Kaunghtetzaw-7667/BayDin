@@ -186,3 +186,18 @@ export function orient(card: Card, orientation: Orientation) {
 
 export type DrawnCard = ReturnType<typeof orient>;
 
+
+export type TarotDraw = readonly [number] | readonly [number, number, number];
+
+export function getConsultationDraw(value: unknown): TarotDraw | null {
+  if (!Array.isArray(value) || ![1,3].includes(value.length) ||
+      new Set(value).size !== value.length || !value.every(id => typeof id === 'number' && getCard(id))) return null;
+  return value.length === 1 ? [value[0]] : [value[0],value[1],value[2]];
+}
+
+export function consultationCards(draw: TarotDraw, orientations: Orientations) {
+  return draw.map((id,index) => {
+    const card = orient(getCard(id)!,orientations[index]);
+    return {id, name:card.name, meaning:card.meaning, orientation:card.orientation};
+  });
+}

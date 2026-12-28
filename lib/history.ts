@@ -1,8 +1,8 @@
-import { birthWeekday, getProfile, getSpread } from './reading.ts';
-import type { Profile, Spread } from './reading.ts';
+import { birthWeekday, getProfile } from './reading.ts';
+import type { Profile } from './reading.ts';
 import { validFact } from './product.ts';
-import { getOrientations, uprightSpread } from './tarotDeck.ts';
-import type { Orientations } from './tarotDeck.ts';
+import { getConsultationDraw, getOrientations, uprightSpread } from './tarotDeck.ts';
+import type { Orientations, TarotDraw } from './tarotDeck.ts';
 import type { Fact } from './product.ts';
 
 const PREFIX = 'astro-mirror-reading-v1:';
@@ -18,7 +18,7 @@ export interface Snapshot {
 export interface Entry {
   id: string;
   profile: Profile;
-  spread: Spread | null;
+  spread: TarotDraw | null;
   orientations: Orientations;
   snapshots: Snapshot[];
   version: number;
@@ -49,7 +49,7 @@ function savedProfile(profile: Profile): Profile {
   };
 }
 
-export function createEntry(profile: Profile, spread: Spread | null, id: string, date = new Date(), orientations: Orientations = uprightSpread): Entry {
+export function createEntry(profile: Profile, spread: TarotDraw | null, id: string, date = new Date(), orientations: Orientations = uprightSpread): Entry {
   return {
     id, profile:savedProfile(profile), spread, orientations, version:0,
     snapshots:[{date:date.toISOString(),facts:[],stopDate:'',takeaway:'',note:''}],
@@ -73,7 +73,7 @@ export function readEntry(storage: Storage, id: string): Entry | null {
   try {
     const {id:savedId, profile:rawProfile, spread:rawSpread, orientations:rawOrientations, snapshots, version} = JSON.parse(raw);
     const profile = getProfile(rawProfile,{allowUndated:true});
-    const spread = getSpread(rawSpread);
+    const spread = getConsultationDraw(rawSpread);
     const orientations = getOrientations(rawOrientations);
     if (savedId !== id || !profile || (rawSpread !== null && !spread) || !orientations || !Number.isSafeInteger(version) || version < 1 ||
         !Array.isArray(snapshots) || !snapshots.length || !snapshots.every(validSnapshot)) return null;
